@@ -43,7 +43,10 @@ Repository guidance for coding agents working on the stargazing sky.
 - Celestial things (including planets and the zodiacal light) are positioned in the
   equatorial frame and rotate with the sky;
   atmospheric things (meteors, satellites, aurora, airglow) live in the horizontal frame.
-- The landscape is drawn last in the composite, so it occludes everything above.
+- The landscape is drawn last in the composite, so it occludes everything above. Water
+  sits between ridge layers and mirrors the composite's inputs (diffuse sky, aurora and
+  the mipmapped star buffer) along reflected rays, so anything drawn into the star
+  buffer is reflected for free.
 
 ## Performance Constraints
 
@@ -51,6 +54,8 @@ Repository guidance for coding agents working on the stargazing sky.
 - No per-frame allocations in the render path; reuse the frame object and typed arrays.
 - Expensive one-off work (the Milky Way bake, faint-star generation) is spread across
   frames during the intro. Do not add synchronous work that stalls a frame.
+- Skylines are baked once per place (`render/shaders/ridges.frag`) into a lookup texture;
+  never evaluate ridge noise per pixel in the composite.
 - Prefer analytic rendering (trails, aurora sheets) over accumulation buffers or volume
   marching.
 

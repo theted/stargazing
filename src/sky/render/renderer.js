@@ -12,6 +12,7 @@ import trailsFrag from "./shaders/trails.frag?raw";
 import meteorVert from "./shaders/meteor.vert?raw";
 import meteorFrag from "./shaders/meteor.frag?raw";
 import auroraFrag from "./shaders/aurora.frag?raw";
+import ridgesFrag from "./shaders/ridges.frag?raw";
 import { createProgram, createRenderTarget, createStaticBuffer } from "./gl.js";
 import { createMilkyWayBaker } from "./milkyWayBaker.js";
 import { createExtras } from "./extras.js";
@@ -25,6 +26,8 @@ const QUAD_CORNERS = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
 const FLOAT_BYTES = 4;
 const METEOR_SEGMENTS = 40;
 export const MAX_DYNAMIC_STARS = 8;
+// Baked skylines: three layers of 8 rows × 2048 texels (see ridges.frag).
+const RIDGE_TEXTURE = { width: 2048, height: 24 };
 
 const createStarVao = (gl, cornerBuffer, instanceBuffer) => {
   const vao = gl.createVertexArray();
@@ -84,6 +87,9 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, planets,
   const meteorProgram = createProgram(gl, meteorVert, meteorFrag);
   const auroraProgram = createProgram(gl, fullscreenVert, auroraFrag);
   const auroraTarget = createRenderTarget(gl, 1, 1, { filter: gl.LINEAR });
+  const ridgeProgram = createProgram(gl, fullscreenVert, ridgesFrag);
+  const ridgeTarget = createRenderTarget(gl, RIDGE_TEXTURE.width, RIDGE_TEXTURE.height, { internalFormat: gl.RGBA8 });
+  let bakedPlace = null;
   const baker = createMilkyWayBaker(gl, { size: bakeSize });
   const starTarget = createRenderTarget(gl, 1, 1);
   const emptyVao = gl.createVertexArray();
@@ -120,6 +126,20 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, planets,
   gl.bindBuffer(gl.ARRAY_BUFFER, dynamicBuffer);
   gl.bufferData(gl.ARRAY_BUFFER, MAX_DYNAMIC_STARS * STAR_STRIDE * FLOAT_BYTES, gl.DYNAMIC_DRAW);
   const dynamicVao = createStarVao(gl, cornerBuffer, dynamicBuffer);
+
+  // A place's skylines only change with the place.
+  const bakeRidges = (place) => {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, ridgeTarget.framebuffer);
+    gl.viewport(0, 0, RIDGE_TEXTURE.width, RIDGE_TEXTURE.height);
+    const u = ridgeProgram.uniforms;
+    gl.useProgram(ridgeProgram.program);
+    gl.uniform4fv(u.uRidge, place.ridge);
+    gl.uniform3fv(u.uRidgeSeed, place.ridgeSeed);
+    gl.uniform4fv(u.uCone, place.cone);
+    gl.bindVertexArray(emptyVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    bakedPlace = place;
+  };
 
   // The aurora is soft enough to render at half resolution.
   const drawAurora = (frame) => {
@@ -290,14 +310,16 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, planets,
     gl.uniform3fv(u.uDomeColor, place.domeColor);
     gl.uniform1f(u.uLandscapeOn, frame.layers.landscape ? 1 : 0);
     gl.uniform1f(u.uLandscapeTop, place.landscapeTop);
+    gl.uniform1f(u.uLandscapeFloor, place.landscapeFloor);
     gl.uniform4fv(u.uRidge, place.ridge);
     gl.uniform4fv(u.uRidgeColor, place.ridgeColor);
-    gl.uniform3fv(u.uRidgeSeed, place.ridgeSeed);
-    gl.uniform4fv(u.uCone, place.cone);
     gl.uniform4fv(u.uTrees, place.trees);
     gl.uniform1f(u.uTreeWidth, place.treeWidth);
     gl.uniform3fv(u.uTreeColor, place.treeColor);
     gl.uniform3fv(u.uGroundLight, frame.groundLight);
+    gl.uniform4fv(u.uWater, place.water);
+    gl.uniform1f(u.uWaterWave, place.waterWave);
+    gl.uniform3fv(u.uWaterColor, place.waterColor);
     gl.uniform1f(u.uVignette, frame.vignette);
     gl.uniform1f(u.uAuroraOn, frame.auroraStrength > 0 ? 1 : 0);
     gl.uniform3fv(u.uSun, frame.sun);
@@ -315,6 +337,9 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, planets,
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, auroraTarget.texture);
     gl.uniform1i(u.uAurora, 2);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, ridgeTarget.texture);
+    gl.uniform1i(u.uRidges, 3);
 
     gl.bindVertexArray(emptyVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -322,6 +347,7 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, planets,
 
   const draw = (frame) => {
     baker.step(frame.bakeTiles);
+    if (frame.place !== bakedPlace) bakeRidges(frame.place);
 
     starTarget.resize(frame.width, frame.height);
     gl.bindFramebuffer(gl.FRAMEBUFFER, starTarget.framebuffer);
@@ -342,6 +368,16 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, planets,
       drawAurora(frame);
     }
 
+    // Water reads the star buffer blurred by its ripples, from mip levels.
+    gl.bindTexture(gl.TEXTURE_2D, starTarget.texture);
+    if (frame.place.water[0] >= 0 && frame.layers.landscape) {
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.generateMipmap(gl.TEXTURE_2D);
+    } else {
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    }
+
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, frame.width, frame.height);
     drawSky(frame);
@@ -353,13 +389,14 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, planets,
     extras.dispose();
     starTarget.dispose();
     auroraTarget.dispose();
+    ridgeTarget.dispose();
     [cornerBuffer, brightBuffer, fieldBuffer, planetBuffer, dustBuffer, trailStripBuffer, meteorStripBuffer, dynamicBuffer].forEach(
       (buffer) => gl.deleteBuffer(buffer)
     );
     [brightVao, fieldVao, planetVao, dustVao, trailVao, planetTrailVao, meteorVao, dynamicVao, emptyVao].forEach((vao) =>
       gl.deleteVertexArray(vao)
     );
-    [skyProgram, starProgram, dustProgram, trailProgram, meteorProgram, auroraProgram].forEach(({ program }) =>
+    [skyProgram, starProgram, dustProgram, trailProgram, meteorProgram, auroraProgram, ridgeProgram].forEach(({ program }) =>
       gl.deleteProgram(program)
     );
   };

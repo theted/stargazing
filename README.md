@@ -3,7 +3,8 @@
 A night sky whose only job is to be beautiful. The real stars of the Yale Bright Star
 Catalogue turn slowly over a silhouetted horizon, the Milky Way rises with its dust lanes
 and star clouds, meteors streak out of a shower radiant, satellites slide into Earth's
-shadow, and in Lapland an aurora hangs its curtains over the spruce forest.
+shadow, and in Lapland an aurora hangs its curtains over the spruce forest. In Lofoten
+a still fjord mirrors all of it.
 
 ![The Milky Way and its dust lanes rising over a volcano and desert ridges at Cerro Paranal in the Atacama Desert](docs/screenshot.webp)
 
@@ -27,7 +28,7 @@ npm run dev
   Moon where it really is, at its true phase.
 - The button in the corner opens a small panel: place, the speed of time, long-exposure
   trails, and the individual layers.
-- Keys: `Space` pause, `T` cycle exposure, `1` / `2` places, `R` reset view,
+- Keys: `Space` pause, `T` cycle exposure, `1`–`3` places, `R` reset view,
   `M` meteor, `N` tonight, `F` full screen, `H` hide everything.
 
 The interface fades away while you are just looking. Choices are remembered per browser.
@@ -69,8 +70,14 @@ been summed first, with no float render targets needed.
   rises in a faint green band with slow gravity-wave ripples, distant towns leave warm
   light domes, and the background sky deepens toward the zenith.
 - **Places** are pure data in [`src/sky/places.js`](src/sky/places.js): latitude, the night, a horizon
-  composed like a photograph, layered ridges with valley mist, a volcano or a spruce
-  treeline, and whether there is an aurora.
+  composed like a photograph, layered ridges with valley mist, a volcano, a spruce
+  treeline or a fjord, and whether there is an aurora.
+- **Water** lies between the far ridges and the near ones. Each view ray meets the surface,
+  reflects off wind-driven waves and picks up the sky, the aurora, the star buffer and the
+  far shore. Wave slopes too fine for a pixel are not aliased: they widen the reflection
+  instead, read from mip levels of the star buffer. Calm patches mirror sharply, gusts
+  smear stars into short vertical streaks, and Fresnel reflectance brightens the water
+  toward the far shore.
 - **Aurora** curtains are meandering sheets of light hanging from ~100 km. Every view ray
   is intersected with every sheet, rather than marched through a volume, which gives a
   green lower edge with a pink fringe, red tops, drifting rays and bright folds where a
@@ -119,7 +126,7 @@ with ~510,000 stars.
 
 ## Embedding
 
-`npm run build:embed` writes a single self-contained file, `dist/embed/sky.js` (~83 KB
+`npm run build:embed` writes a single self-contained file, `dist/embed/sky.js` (~88 KB
 gzipped, ~56 KB of it the star catalogue). It needs no CSS and no UI:
 
 ```html

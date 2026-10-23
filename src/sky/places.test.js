@@ -31,6 +31,22 @@ describe("places", () => {
     expect(moonState(taken).illumination).toBeLessThan(0.02);
   });
 
+  it.each(PLACE_KEYS.filter((key) => PLACES[key].landscape.water))("%s puts its water between the ridges", (key) => {
+    const { ridges, water } = PLACES[key].landscape;
+    expect(water.layer).toBeGreaterThan(0);
+    expect(water.layer).toBeLessThanOrEqual(ridges.length);
+    expect(water.shore).toBeLessThan(0);
+    // The far shore meets the water: ridges behind it reach down to the shoreline.
+    ridges.slice(0, water.layer).forEach((ridge) => expect(ridge.base).toBeLessThanOrEqual(water.shore));
+    const uniforms = createPlaceUniforms(PLACES[key]);
+    expect(uniforms.water[0]).toBe(water.layer);
+    expect(uniforms.waterWave).toBeGreaterThan(0);
+  });
+
+  it("marks places without water", () => {
+    expect(createPlaceUniforms(PLACES.atacama).water[0]).toBe(-1);
+  });
+
   it("falls back to the first place for unknown keys", () => {
     expect(getPlace("nowhere")).toBe(PLACES[PLACE_KEYS[0]]);
   });

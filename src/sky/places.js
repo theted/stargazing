@@ -78,6 +78,39 @@ export const PLACES = {
       aurora: 1,
     },
   },
+
+  lofoten: {
+    label: "Lofoten",
+    name: "Reinefjorden",
+    region: "Lofoten, Norway",
+    latitude: 67.93,
+    longitude: 13.09,
+    // Mars and then Jupiter rise out of the north over the peaks, two nights after the
+    // Draconids' peak.
+    date: "2026-10-10T20:30:00Z",
+    view: { azimuth: 8, horizon: 0.62, fov: 104 },
+    landscape: {
+      ridges: [
+        { base: -0.25, amplitude: 15, frequency: 5.5, roughness: 0.62, seed: 41, color: [0.0024, 0.0028, 0.0042], mist: 0.5 },
+        { base: -0.25, amplitude: 20, frequency: 2.4, roughness: 0.6, seed: 7, color: [0.0011, 0.0013, 0.002], mist: 0.25 },
+        { base: -25, amplitude: 7, frequency: 2.6, roughness: 0.5, seed: 13, color: [0.0004, 0.00045, 0.0006], mist: 0 },
+      ],
+      cones: [],
+      trees: null,
+      groundLight: [0.0004, 0.0005, 0.0006],
+      // A still fjord between the peaks and the rocks underfoot. Angles in degrees,
+      // wavelength in eye heights.
+      water: { layer: 2, shore: -0.25, ripple: 0.007, wavelength: 1.6, wind: 200, color: [0.0003, 0.00045, 0.0006] },
+    },
+    atmosphere: {
+      extinction: 0.17,
+      skyGlow: 0.9,
+      airglow: 0.8,
+      airglowRed: 0.45,
+      lightDomes: [{ azimuth: 62, width: 10, strength: 0.22, color: [1, 0.64, 0.36] }],
+      aurora: 1,
+    },
+  },
 };
 
 export const PLACE_KEYS = Object.keys(PLACES);

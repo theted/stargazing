@@ -53,13 +53,13 @@ export const createProgram = (gl, vertexSource, fragmentSource) => {
   return { program, uniforms };
 };
 
-export const createRenderTarget = (gl, width, height, { filter = gl.NEAREST } = {}) => {
+export const createRenderTarget = (gl, width, height, { filter = gl.NEAREST, internalFormat = gl.SRGB8_ALPHA8 } = {}) => {
   const texture = gl.createTexture();
   const framebuffer = gl.createFramebuffer();
 
   const allocate = (nextWidth, nextHeight) => {
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, nextWidth, nextHeight, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, nextWidth, nextHeight, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
