@@ -107,10 +107,34 @@ describe("the sky runtime", () => {
     expect(sky.camera.azimuth).toBeLessThan(90);
     expect(calls.some(([name, args]) => name === "drawArrays" && args[2] === 4)).toBe(true);
 
+    // The composed night follows the same date: 03:08 on the 26th, five hours on.
     sky.setTonight(false, { immediate: true });
     step();
+    expect(sky.date.toISOString().slice(0, 13)).toBe("2026-12-26T07");
+    expect((sky.localSiderealTime * 12) / Math.PI).toBeCloseTo(9.46, 1);
+    expect(sky.notes.join()).not.toMatch(/Tonight/);
+    sky.dispose();
+  });
+
+  it("opens each place on its own night", () => {
+    const { canvas, step } = createHarness();
+    const sky = createSky(canvas, { quality: "low", intro: false });
+    step();
+    expect(sky.date.toISOString().slice(0, 16)).toBe("2027-03-08T07:50");
     expect((sky.localSiderealTime * 12) / Math.PI).toBeCloseTo(14.2, 1);
-    expect(sky.notes).toEqual([]);
+    sky.setPlace("lapland", { immediate: true });
+    step();
+    expect(sky.date.toISOString().slice(0, 10)).toBe("2026-12-09");
+    // The Geminids are at work that night, whatever the date is where the viewer sits.
+    expect(sky.notes).toContain("Geminid meteor shower");
+    sky.dispose();
+  });
+
+  it("honours a linked sidereal time", () => {
+    const { canvas, step } = createHarness();
+    const sky = createSky(canvas, { quality: "low", intro: false, lst: 4.5, timeScale: 0 });
+    step();
+    expect((sky.localSiderealTime * 12) / Math.PI).toBeCloseTo(4.5, 3);
     sky.dispose();
   });
 
@@ -138,17 +162,7 @@ describe("the sky runtime", () => {
 
   it("notices that the date has moved on while it slept", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-12-14T21:00:00Z"));
-    const { canvas, step } = createHarness();
-    const composed = createSky(canvas, { quality: "low", intro: false, place: "lapland" });
-    step();
-    expect(composed.notes).toContain("Geminid meteor shower");
-
     vi.setSystemTime(new Date("2026-12-27T21:00:00Z"));
-    step();
-    expect(composed.notes).toEqual([]);
-    composed.dispose();
-
     const other = createHarness();
     const tonight = createSky(other.canvas, { quality: "low", intro: false, tonight: true, timeScale: 0 });
     other.step();

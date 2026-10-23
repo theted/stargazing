@@ -3,7 +3,7 @@
 ## First Pass
 
 - Frame each place: horizon on the lower third, the hero (galactic core, pole, aurora)
-  in view at `startLst`.
+  in view at the place's `date`.
 - Check star exposure: mag 0 stars bloom softly, mag 6 stars are just visible.
 
 ## Second Pass

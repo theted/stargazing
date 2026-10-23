@@ -9,6 +9,7 @@ import {
   createCubeDensitySampler,
   createDustStarData,
   createFieldStarData,
+  createPlanetData,
   cubeFaceDirection,
   decodeBrightStars,
   fieldLimitMagnitude,
@@ -37,6 +38,18 @@ describe("bright star catalogue", () => {
       expect(Math.hypot(data[offset], data[offset + 1], data[offset + 2])).toBeCloseTo(1, 5);
       expect(Math.min(data[offset + 4], data[offset + 5], data[offset + 6])).toBeGreaterThanOrEqual(0);
     }
+  });
+});
+
+describe("planets", () => {
+  it("roll off the brightest highlights but keep their order", () => {
+    // 24 March 2020: Venus at −4.4, Jupiter at −2.1, Saturn at +0.7.
+    const { data, count } = createPlanetData(new Date("2020-03-24T12:00:00Z"));
+    const magnitude = (index) => data[index * STAR_STRIDE + 3];
+    expect(count).toBe(5);
+    expect(magnitude(1)).toBeGreaterThan(-4);
+    expect(magnitude(1)).toBeLessThan(magnitude(3));
+    expect(magnitude(4)).toBeGreaterThan(0);
   });
 });
 

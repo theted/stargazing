@@ -2,8 +2,8 @@
 precision highp float;
 precision highp int;
 
-// Final composite, one pass per frame: sky glow, the baked Milky Way, the star buffer,
-// aurora, the landscape silhouette, vignette and dithered sRGB output.
+// Final composite, one pass per frame: sky glow, the baked Milky Way, zodiacal light, the
+// star buffer, aurora, the landscape silhouette, vignette and dithered sRGB output.
 
 #include "common.glsl"
 
@@ -23,6 +23,9 @@ uniform float uTrailAngle;
 uniform sampler2D uStars;
 uniform sampler2D uAurora;
 uniform float uAuroraOn;
+uniform vec3 uSun;
+uniform vec3 uEclipticPole;
+uniform float uZodiacal;
 
 uniform vec3 uExtinction;
 uniform float uAtmosphereOn;
@@ -50,6 +53,26 @@ out vec4 outColor;
 
 float wrapAngle(float angle) {
   return angle - TAU * floor((angle + PI) / TAU);
+}
+
+// ── Zodiacal light ──────────────────────────────────────────────────────────
+
+// Sunlight scattered by interplanetary dust: a tapering cone along the ecliptic that leans
+// out of the horizon above the hidden Sun, and the faint gegenschein opposite it. A smooth
+// fit to the tables of Leinert et al. (1998), in S10 units above the polar minimum (which
+// the sky background already holds).
+float zodiacalBrightness(vec3 equatorial) {
+  float sinBeta = dot(equatorial, uEclipticPole);
+  float beta = degrees(asin(clamp(sinBeta, -1.0, 1.0)));
+  vec3 inPlane = equatorial - uEclipticPole * sinBeta;
+  float lambda = degrees(acos(clamp(dot(inPlane / max(length(inPlane), 1e-4), uSun), -1.0, 1.0)));
+
+  float along = 120.0 + 3200.0 * pow(30.0 / max(lambda, 15.0), 2.5);
+  float width = 10.0 + 0.25 * lambda;
+  float band = exp(-pow(abs(beta) / width, 1.2));
+  float opposite = (180.0 - lambda) / 9.0;
+  float gegenschein = 45.0 * exp(-0.5 * (opposite * opposite + beta * beta / 49.0));
+  return along * band + gegenschein;
 }
 
 // ── Atmosphere ──────────────────────────────────────────────────────────────
@@ -244,6 +267,9 @@ void main() {
   }
 
   vec3 sky = galaxy * transmission;
+  if (uZodiacal > 0.0 && sinAlt > -0.02) {
+    sky += vec3(1.1, 0.99, 0.83) * zodiacalBrightness(equatorial) * uZodiacal * transmission;
+  }
   vec3 domes = vec3(0.0);
   if (uAtmosphereOn > 0.5) {
     domes = lightDomes(azimuth, sinAlt);

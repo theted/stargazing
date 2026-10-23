@@ -28,6 +28,7 @@ Repository guidance for coding agents working on the stargazing sky.
   date; they stay pure and take the date as an argument. `?date=YYYY-MM-DD` pins it.
 - `src/sky/astro.js` (frames, sidereal time, colour) and `src/sky/projection.js` (camera
   projection) stay pure and mirror the GLSL in `render/shaders/common.glsl`.
+- `src/sky/ephemeris.js` gives the Sun and planets for a place's `date`; it stays pure.
 - `src/sky/stars.js` generates star data; `src/sky/events.js` meteors and satellites.
 - `src/sky/render/` creates GPU resources up front in `createRenderer`; `draw()` only binds,
   sets uniforms and draws. Shaders live in `render/shaders/`.
@@ -39,7 +40,8 @@ Repository guidance for coding agents working on the stargazing sky.
   meteors, dust stars) is written already tone mapped into an sRGB target with
   `ONE, ONE_MINUS_SRC_COLOR` blending, which is exactly equivalent to summing first.
   Keep new point-like layers in that pass, and diffuse light in the composite (`sky.frag`).
-- Celestial things are positioned in the equatorial frame and rotate with the sky;
+- Celestial things (including planets and the zodiacal light) are positioned in the
+  equatorial frame and rotate with the sky;
   atmospheric things (meteors, satellites, aurora, airglow) live in the horizontal frame.
 - The landscape is drawn last in the composite, so it occludes everything above.
 

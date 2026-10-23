@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { describeMoon, moonEcliptic, moonState } from "./moon.js";
+import { localSiderealTime, raDecToVector } from "./astro.js";
 import { DEG, dot3 } from "./math.js";
 
 const at = (text) => new Date(text);
@@ -12,6 +13,14 @@ describe("the Moon", () => {
     expect(Math.abs((((longitude - 133.1627) % 360) + 540) % 360 - 180)).toBeLessThan(0.4);
     expect(latitude).toBeCloseTo(-3.229, 0);
     expect(parallax).toBeCloseTo(0.992, 2);
+  });
+
+  it("agrees with JPL Horizons, seen from Abisko", () => {
+    const date = at("2026-12-27T20:44:00Z");
+    const moon = moonState(date, { lst: localSiderealTime(date, 18.82), latitude: 68.35 * DEG });
+    expect(degreesBetween(moon.direction, raDecToVector(151.0085 * DEG, 10.3633 * DEG))).toBeLessThan(0.4);
+    expect(Math.abs(moon.illumination - 0.797)).toBeLessThan(0.01);
+    expect(moon.waxing).toBe(false);
   });
 
   it("shows the right phase on known dates", () => {

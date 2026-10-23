@@ -17,6 +17,7 @@ import { createMilkyWayBaker } from "./milkyWayBaker.js";
 import { createExtras } from "./extras.js";
 import { DUST_STAR_BYTES, STAR_STRIDE } from "../stars.js";
 import { EQUATORIAL_TO_GALACTIC } from "../astro.js";
+import { ECLIPTIC_POLE } from "../ephemeris.js";
 import { mat3Transpose } from "../math.js";
 
 const GALACTIC_TO_EQUATORIAL = mat3Transpose(EQUATORIAL_TO_GALACTIC);
@@ -75,7 +76,7 @@ const createDustVao = (gl, buffer) => {
   return vao;
 };
 
-export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, trailSegments }) => {
+export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, planets, trailSegments }) => {
   const skyProgram = createProgram(gl, fullscreenVert, skyFrag);
   const starProgram = createProgram(gl, starsVert, starsFrag);
   const dustProgram = createProgram(gl, dustVert, dustFrag);
@@ -99,6 +100,12 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, trailSeg
   let dustCount = 0;
   const trailStripBuffer = createStaticBuffer(gl, createTrailStrip(trailSegments));
   const trailVao = createTrailVao(gl, trailStripBuffer, brightBuffer);
+  // Planets change with the place, so they get their own small buffer, drawn as stars
+  // and as trails.
+  const planetBuffer = createStaticBuffer(gl, planets.data);
+  let planetCount = planets.count;
+  const planetVao = createStarVao(gl, cornerBuffer, planetBuffer);
+  const planetTrailVao = createTrailVao(gl, trailStripBuffer, planetBuffer);
 
   // Meteor ribbons share one strip; meteor heads and satellites are a handful of
   // star instances rewritten every frame.
@@ -175,6 +182,10 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, trailSeg
     gl.uniform1f(u.uMaxSpan, 0.25 * Math.hypot(frame.width, frame.height));
     gl.bindVertexArray(trailVao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, (trailSegments + 1) * 2, Math.min(frame.trailStars, brightStars.count));
+    if (frame.layers.planets && planetCount > 0) {
+      gl.bindVertexArray(planetTrailVao);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, (trailSegments + 1) * 2, planetCount);
+    }
   };
 
   const drawMeteors = (frame) => {
@@ -240,6 +251,13 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, trailSeg
     gl.bindVertexArray(brightVao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, brightStars.count);
 
+    // A planet's disc averages out the turbulence that makes stars twinkle.
+    if (frame.layers.planets && planetCount > 0) {
+      gl.uniform1f(u.uTwinkle, frame.twinkle * 0.2);
+      gl.bindVertexArray(planetVao);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, planetCount);
+    }
+
     if (frame.dynamicCount > 0) {
       gl.bindBuffer(gl.ARRAY_BUFFER, dynamicBuffer);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, frame.dynamicStars, 0, frame.dynamicCount * STAR_STRIDE);
@@ -282,6 +300,9 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, trailSeg
     gl.uniform3fv(u.uGroundLight, frame.groundLight);
     gl.uniform1f(u.uVignette, frame.vignette);
     gl.uniform1f(u.uAuroraOn, frame.auroraStrength > 0 ? 1 : 0);
+    gl.uniform3fv(u.uSun, frame.sun);
+    gl.uniform3fv(u.uEclipticPole, ECLIPTIC_POLE);
+    gl.uniform1f(u.uZodiacal, frame.layers.zodiacalLight ? frame.zodiacal : 0);
     gl.uniform1i(u.uDebug, frame.debug ?? 0);
     gl.uniformMatrix3fv(u.uGalacticToEquatorial, false, GALACTIC_TO_EQUATORIAL);
 
@@ -332,10 +353,12 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, trailSeg
     extras.dispose();
     starTarget.dispose();
     auroraTarget.dispose();
-    [cornerBuffer, brightBuffer, fieldBuffer, dustBuffer, trailStripBuffer, meteorStripBuffer, dynamicBuffer].forEach(
+    [cornerBuffer, brightBuffer, fieldBuffer, planetBuffer, dustBuffer, trailStripBuffer, meteorStripBuffer, dynamicBuffer].forEach(
       (buffer) => gl.deleteBuffer(buffer)
     );
-    [brightVao, fieldVao, dustVao, trailVao, meteorVao, dynamicVao, emptyVao].forEach((vao) => gl.deleteVertexArray(vao));
+    [brightVao, fieldVao, planetVao, dustVao, trailVao, planetTrailVao, meteorVao, dynamicVao, emptyVao].forEach((vao) =>
+      gl.deleteVertexArray(vao)
+    );
     [skyProgram, starProgram, dustProgram, trailProgram, meteorProgram, auroraProgram].forEach(({ program }) =>
       gl.deleteProgram(program)
     );
@@ -345,6 +368,12 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, trailSeg
     gl.bindBuffer(gl.ARRAY_BUFFER, fieldBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, stars.data, gl.STATIC_DRAW);
     fieldCount = stars.count;
+  };
+
+  const setPlanets = (stars) => {
+    gl.bindBuffer(gl.ARRAY_BUFFER, planetBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, stars.data, gl.STATIC_DRAW);
+    planetCount = stars.count;
   };
 
   const setDustStars = (stars) => {
@@ -357,6 +386,7 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, trailSeg
     draw,
     dispose,
     setFieldStars,
+    setPlanets,
     setDustStars,
     readMilkyWayLuminanceAsync: (size) => baker.readLuminanceAsync(size),
     get bakeDone() {

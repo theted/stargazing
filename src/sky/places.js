@@ -1,5 +1,9 @@
-// Curated observing sites. A place is pure data: where you stand, where you look,
+// Curated observing sites. A place is pure data: where you stand, when, where you look,
 // what the horizon looks like and what the air above it is doing.
+//
+// `date` is the moment the view was "taken" (UTC, chosen near new moon). It sets the
+// starting sidereal time and where the planets, the Moon and the hidden Sun are; night.js
+// turns it into the clock everything reads.
 //
 // Angles are in degrees. Ridge layers run from the farthest (index 0) to the nearest.
 // Each ridge is periodic fractal noise around the full horizon:
@@ -17,7 +21,8 @@ export const PLACES = {
     region: "Atacama Desert",
     latitude: -24.627,
     longitude: -70.404,
-    startLst: 14.2,
+    // Venus is about to rise beside the volcano, ahead of the morning zodiacal light.
+    date: "2027-03-08T07:50:00Z",
     // `horizon` is where the horizon sits on screen, from the top (0) to the bottom (1).
     view: { azimuth: 122, horizon: 0.8, fov: 104 },
     landscape: {
@@ -49,7 +54,8 @@ export const PLACES = {
     region: "Swedish Lapland",
     latitude: 68.35,
     longitude: 18.82,
-    startLst: 2.2,
+    // Polar night: the Sun stays below the horizon all day.
+    date: "2026-12-09T19:42:00Z",
     view: { azimuth: 352, horizon: 0.78, fov: 108 },
     landscape: {
       ridges: [

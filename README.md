@@ -59,10 +59,16 @@ been summed first, with no float render targets needed.
   tiles per frame. Its light is then read back so that ~140,000 field stars and ~360,000
   faint "dust" stars can be scattered along it. That is why the band reads as a river of
   stars rather than smoke.
+- **Planets and the Sun.** Each place is dated to one real night near new moon. The five
+  naked-eye planets stand where they really were (or will be) that night, computed from
+  JPL's Keplerian elements, and shine steadily while the stars twinkle. The hidden Sun
+  lights the **zodiacal light**: a warm, tapering cone along the ecliptic that leans out of
+  the horizon before dawn and after dusk, and the faint gegenschein opposite the Sun.
+  Both fade with twilight.
 - **Atmosphere.** Starlight dims and reddens toward the horizon with air mass. Airglow
   rises in a faint green band with slow gravity-wave ripples, distant towns leave warm
   light domes, and the background sky deepens toward the zenith.
-- **Places** are pure data in [`src/sky/places.js`](src/sky/places.js): latitude, a horizon
+- **Places** are pure data in [`src/sky/places.js`](src/sky/places.js): latitude, the night, a horizon
   composed like a photograph, layered ridges with valley mist, a volcano or a spruce
   treeline, and whether there is an aurora.
 - **Aurora** curtains are meandering sheets of light hanging from ~100 km. Every view ray
@@ -93,8 +99,9 @@ Twinkle, meteors and the aurora stay in real time. With
 | `src/sky/config.js` | Tuning surface: defaults, the look, quality tiers |
 | `src/sky/places.js` | Observing sites |
 | `src/sky/astro.js` | Celestial frames, sidereal time, extinction, star colour |
+| `src/sky/ephemeris.js` | Sun and planet positions and magnitudes for a date |
 | `src/sky/projection.js` | Camera projection and composition |
-| `src/sky/stars.js` | Catalogue decoding, field and dust star generation |
+| `src/sky/stars.js` | Catalogue decoding, planets, field and dust star generation |
 | `src/sky/milkyway.js` | The galaxy's named features |
 | `src/sky/events.js` | Meteors and satellites |
 | `src/sky/showers.js`, `moon.js`, `tonight.js`, `hexagon.js` | The calendar: showers, the Moon, this evening, the Winter Hexagon |
@@ -129,7 +136,7 @@ the main page.
 ## Scripts
 
 ```bash
-npm test             # Vitest: frames, projection, catalogue, generation, camera, events
+npm test             # Vitest: frames, ephemeris, projection, catalogue, generation, camera, events
 npm run build        # site, GitHub Pages aware (see vite.config.js)
 npm run build:embed  # single-file embed
 node scripts/build-star-catalog.mjs [catalog.gz]   # regenerate the star data
@@ -139,3 +146,6 @@ node scripts/build-star-catalog.mjs [catalog.gz]   # regenerate the star data
 
 Star positions, magnitudes and colours are from the Yale Bright Star Catalogue, 5th
 Revised Edition (Hoffleit & Warren, 1991), retrieved from CDS VizieR (catalogue V/50).
+Planet positions use E. M. Standish's Keplerian elements (JPL, 1800–2050) and
+magnitudes from Mallama & Hilton (2018). The zodiacal light follows the brightness tables
+of Leinert et al. (1998).

@@ -21,6 +21,8 @@ export const SKY_DEFAULTS = {
     aurora: true,
     meteors: true,
     satellites: true,
+    planets: true,
+    zodiacalLight: true,
     twinkle: true,
     hexagon: true,
   },
@@ -58,6 +60,8 @@ export const RENDER_TUNING = {
   // Relative extinction per channel (blue scatters most), multiplied by the site's k.
   extinctionColor: [0.72, 1, 1.5],
   milkyWayGain: 0.3,
+  // Zodiacal light: linear sky units per S10 (one 10th-magnitude star per square degree).
+  zodiacalLight: 5e-5,
   trailGain: 0.55,
   trailFade: 0.7,
   meteorsPerMinute: 2.2,

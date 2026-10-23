@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { PLACES, PLACE_KEYS, getPlace } from "./places.js";
+import { DEG } from "./math.js";
+import { moonState } from "./moon.js";
+import { sunHeight } from "./night.js";
 import { MILKY_WAY_FEATURES, packMilkyWayFeatures } from "./milkyway.js";
 import { createPlaceUniforms } from "./render/placeUniforms.js";
 
@@ -8,8 +11,7 @@ describe("places", () => {
   it.each(PLACE_KEYS)("%s describes a plausible site", (key) => {
     const place = PLACES[key];
     expect(Math.abs(place.latitude)).toBeLessThanOrEqual(90);
-    expect(place.startLst).toBeGreaterThanOrEqual(0);
-    expect(place.startLst).toBeLessThan(24);
+    expect(Number.isFinite(Date.parse(place.date))).toBe(true);
     expect(place.landscape.ridges.length).toBeGreaterThan(0);
     expect(place.label.length).toBeGreaterThan(0);
   });
@@ -21,6 +23,12 @@ describe("places", () => {
       values.forEach((number) => expect(Number.isFinite(number)).toBe(true));
     }
     expect(uniforms.landscapeTop).toBeGreaterThan(0);
+  });
+
+  it.each(PLACE_KEYS)("%s is photographed in full darkness, near new moon", (key) => {
+    const taken = Date.parse(PLACES[key].date);
+    expect(Math.asin(sunHeight(taken, PLACES[key])) / DEG).toBeLessThan(-18);
+    expect(moonState(taken).illumination).toBeLessThan(0.02);
   });
 
   it("falls back to the first place for unknown keys", () => {

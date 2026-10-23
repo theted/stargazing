@@ -12,6 +12,8 @@
     "aurora": true,
     "meteors": true,
     "satellites": true,
+    "planets": true,
+    "zodiacalLight": true,
     "twinkle": true,
     "hexagon": false
   }

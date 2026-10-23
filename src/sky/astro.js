@@ -68,7 +68,8 @@ export const airmass = (altitudeRad) => {
   return 1 / (Math.sin(degrees * DEG) + 0.50572 * Math.pow(degrees + 6.07995, -1.6364));
 };
 
-export const julianDate = (date) => date.getTime() / 86400000 + 2440587.5;
+// Takes a Date or milliseconds since 1970 (UTC).
+export const julianDate = (date) => Number(date) / 86400000 + 2440587.5;
 
 // Local mean sidereal time in radians for a longitude in degrees (east positive).
 export const localSiderealTime = (date, longitudeDeg) => {
