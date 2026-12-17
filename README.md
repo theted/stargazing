@@ -5,6 +5,10 @@ Catalogue turn slowly over a silhouetted horizon, the Milky Way rises with its d
 and star clouds, meteors streak out of a shower radiant, satellites slide into Earth's
 shadow, and in Lapland an aurora hangs its curtains over the spruce forest.
 
+![The Milky Way and its dust lanes rising over a volcano and desert ridges at Cerro Paranal in the Atacama Desert](docs/screenshot.webp)
+
+![Green aurora curtains over a spruce treeline at Abisko in Swedish Lapland](docs/screenshot-lapland.webp)
+
 It runs in any browser with WebGL 2, with no runtime dependencies.
 
 ## Looking at it
