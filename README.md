@@ -59,7 +59,7 @@ been summed first, with no float render targets needed.
   light domes, and the background sky deepens toward the zenith.
 - **Places** are pure data in [`src/sky/places.js`](src/sky/places.js): latitude, a horizon
   composed like a photograph, layered ridges with valley mist, a volcano or a spruce
-  treeline, the shower radiant and whether there is an aurora.
+  treeline, and whether there is an aurora.
 - **Aurora** curtains are meandering sheets of light hanging from ~100 km. Every view ray
   is intersected with every sheet, rather than marched through a volume, which gives a
   green lower edge with a pink fringe, red tops, drifting rays and bright folds where a

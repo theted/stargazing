@@ -40,9 +40,9 @@ export const createMeteorSystem = ({ random = Math.random, rate = 2.4 } = {}) =>
 // `radiant` is the shower radiant in the horizontal frame (or null when it is below
 // the horizon, which leaves only sporadic meteors). `near`, when given, places the
 // meteor's path through that direction.
-export const spawnMeteor = (random, radiant, near = null) => {
+export const spawnMeteor = (random, radiant, near = null, showerShare = 0.7) => {
   const fireball = random() < 0.08;
-  const fromShower = radiant && radiant[2] > 0.05 && random() < 0.7;
+  const fromShower = radiant && radiant[2] > 0.05 && random() < showerShare;
   let start;
   let axis;
 
@@ -95,7 +95,7 @@ export const updateMeteors = (system, dt, radiant, maxActive = 3) => {
   system.cooldown -= dt;
   while (system.cooldown <= 0) {
     if (system.active.length < maxActive) {
-      system.active.push(spawnMeteor(system.random, radiant));
+      system.active.push(spawnMeteor(system.random, radiant, null, system.showerShare));
     }
     system.cooldown += exponentialDelay(system.random, system.rate);
   }

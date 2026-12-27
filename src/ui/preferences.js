@@ -70,6 +70,7 @@ export const readUrlOptions = (search) => {
     trails: numberOrUndefined(params.get("trails")),
     quality: params.get("quality") ?? undefined,
     debug: params.get("debug") ?? undefined,
+    date: params.get("date") ?? undefined,
     intro: params.get("intro") === "0" ? false : undefined,
     interface: params.get("ui") === "0" ? false : undefined,
     view: hasView ? { azimuth: azimuth ?? 0, altitude: altitude ?? 30, fov: fov ?? 100 } : undefined,

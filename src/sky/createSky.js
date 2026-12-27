@@ -3,7 +3,7 @@
 
 import { QUALITY_TIERS, RENDER_TUNING, SKY_DEFAULTS } from "./config.js";
 import { getPlace } from "./places.js";
-import { SIDEREAL_RATE, equatorialToHorizontalMatrix, raDecToVector } from "./astro.js";
+import { SIDEREAL_RATE, equatorialToHorizontalMatrix } from "./astro.js";
 import { createCamera, dragCamera, glideCamera, releaseCamera, setCameraView, updateCamera, zoomCamera } from "./camera.js";
 import { DEG, clamp, mat3, mat3Multiply, mat3Row, mat3TransformVec3, mat3Transpose, slerp3, smoothstep } from "./math.js";
 import { altitudeForHorizon, createViewport, horizontalToViewMatrix, unprojectPoint } from "./projection.js";
@@ -17,6 +17,7 @@ import {
   updateMeteors,
   updateSatellites,
 } from "./events.js";
+import { activeShower, meteorMix } from "./showers.js";
 import { createPlaceUniforms } from "./render/placeUniforms.js";
 import { MAX_DYNAMIC_STARS, createRenderer } from "./render/renderer.js";
 
@@ -116,7 +117,14 @@ export const createSky = (canvas, options = {}) => {
 
   let place = getPlace(settings.place);
   let placeUniforms = createPlaceUniforms(place);
-  let radiant = raDecToVector((place.meteorRadiant.ra / 24) * Math.PI * 2, place.meteorRadiant.dec * DEG);
+  // The sky's calendar is the viewer's, unless `date` pins another one.
+  const calendarDate = () => {
+    const pinned = settings.date ? new Date(settings.date) : null;
+    return pinned && !Number.isNaN(pinned.getTime()) ? pinned : new Date();
+  };
+  let shower = activeShower(calendarDate());
+  // The radiant in the horizontal frame now, or null outside any shower.
+  const radiantNow = () => (shower ? mat3TransformVec3(matrices.equatorialToHorizontal, shower.radiant) : null);
   const camera = createCamera(settings.view ?? { ...place.view, altitude: 25 });
   const meteors = createMeteorSystem({ rate: RENDER_TUNING.meteorsPerMinute });
   const satellites = createSatelliteSystem({ rate: RENDER_TUNING.satellitesPerMinute });
@@ -301,8 +309,11 @@ export const createSky = (canvas, options = {}) => {
 
   const updateEvents = (dt) => {
     const enabled = !reducedMotion && state.introElapsed > RENDER_TUNING.introSeconds * 0.5;
-    const radiantNow = mat3TransformVec3(matrices.equatorialToHorizontal, radiant);
-    updateMeteors(meteors, enabled && settings.layers.meteors ? dt : 0, radiantNow);
+    const radiant = radiantNow();
+    const mix = meteorMix(shower, radiant ? radiant[2] : 0, RENDER_TUNING.meteorsPerMinute);
+    meteors.rate = mix.rate;
+    meteors.showerShare = mix.showerShare;
+    updateMeteors(meteors, enabled && settings.layers.meteors ? dt : 0, radiant);
     updateSatellites(satellites, enabled && settings.layers.satellites ? dt : 0);
 
     frame.meteors.length = 0;
@@ -518,7 +529,7 @@ export const createSky = (canvas, options = {}) => {
     place = getPlace(key);
     settings.place = key;
     placeUniforms = createPlaceUniforms(place);
-    radiant = raDecToVector((place.meteorRadiant.ra / 24) * Math.PI * 2, place.meteorRadiant.dec * DEG);
+    shower = activeShower(calendarDate());
     state.lst = (place.startLst / 24) * Math.PI * 2;
     meteors.active.length = 0;
     satellites.active.length = 0;
@@ -538,6 +549,11 @@ export const createSky = (canvas, options = {}) => {
     },
     get localSiderealTime() {
       return state.lst;
+    },
+    // Lines for the caption about what is special in this sky right now.
+    get notes() {
+      const radiant = radiantNow();
+      return settings.layers.meteors && radiant && radiant[2] > 0.05 ? [`${shower.name} meteor shower`] : [];
     },
     get placeKey() {
       return settings.place;
@@ -574,7 +590,7 @@ export const createSky = (canvas, options = {}) => {
         const view = unprojectPoint(x * state.pixelRatio, (state.cssHeight - y) * state.pixelRatio, viewport);
         near = mat3TransformVec3(matrices.viewToHorizontal, view);
       }
-      meteors.active.push(spawnMeteor(random, mat3TransformVec3(matrices.equatorialToHorizontal, radiant), near));
+      meteors.active.push(spawnMeteor(random, radiantNow(), near, meteors.showerShare));
     },
     getStats: () => ({
       fps: state.fps,

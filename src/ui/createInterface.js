@@ -58,11 +58,13 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
 
   // ─── Caption ──────────────────────────────────────────────────────────────
   const captionName = element("p", { className: "caption-name" });
+  const captionNote = element("p", { className: "caption-note" });
   const captionRegion = element("span");
   const captionCoordinates = element("span");
   const captionClock = element("span", { className: "caption-clock" });
   const caption = element("figure", { className: "caption", attributes: { "aria-live": "off" } }, [
     captionName,
+    captionNote,
     element("p", { className: "caption-meta" }, [captionRegion, captionCoordinates, captionClock]),
   ]);
 
@@ -75,6 +77,9 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
       captionCoordinates.textContent = `${formatLatitude(captionPlace.latitude)}  ${formatLongitude(captionPlace.longitude)}`;
     }
     captionClock.textContent = formatSiderealTime(sky.localSiderealTime);
+    const notes = sky.notes.join(". ");
+    if (captionNote.textContent !== notes) captionNote.textContent = notes;
+    captionNote.hidden = !notes;
   };
 
   // ─── Panel ────────────────────────────────────────────────────────────────
