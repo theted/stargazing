@@ -171,6 +171,14 @@ vec3 moonHalo(vec3 h) {
   return tint * ring * uHalo;
 }
 
+// The aurora is drawn at half resolution. Four taps between its pixels round off the steps
+// along the edge of a fold.
+vec3 auroraLight(vec2 screen) {
+  vec2 d = 0.5 / vec2(textureSize(uAurora, 0));
+  return 0.25 * (texture(uAurora, screen + d).rgb + texture(uAurora, screen - d).rgb +
+                 texture(uAurora, screen + vec2(d.x, -d.y)).rgb + texture(uAurora, screen + vec2(-d.x, d.y)).rgb);
+}
+
 // The Sun itself, when it does not set: a small disc in its glare, reddened by the air.
 vec3 sunlight(vec3 h) {
   if (uSunward.z < -0.02 || uAtmosphereOn < 0.5) return vec3(0.0);
@@ -479,7 +487,7 @@ void main() {
     vec3 transmission;
     vec3 sky = skyLight(h, transmission) + sunlight(h) * uFade;
     if (uAuroraOn > 0.5) {
-      sky += texture(uAurora, screen).rgb * sqrt(transmission) * uExposure;
+      sky += auroraLight(screen) * sqrt(transmission) * uExposure;
     }
 
     color = toneMap(sky);
