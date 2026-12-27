@@ -23,7 +23,6 @@ export default defineConfig({
       name: "StarSky",
       fileName: () => "sky.js",
     },
-    minify: "esbuild",
     target: "es2020",
   },
 });
