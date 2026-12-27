@@ -100,6 +100,21 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
     }
   );
 
+  const night = createSegmented(
+    "Night",
+    [
+      { value: false, text: "Composed" },
+      { value: true, text: "Tonight" },
+    ],
+    settings.tonight,
+    (tonight) => setTonight(tonight)
+  );
+  const setTonight = (tonight) => {
+    sky.setTonight(tonight);
+    night.sync(tonight);
+    onChange();
+  };
+
   const speedValue = element("output", { className: "panel-value" });
   const speed = element("input", {
     className: "slider",
@@ -156,6 +171,7 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
 
   const panel = element("section", { className: "panel", attributes: { id: "sky-panel", "aria-label": "Sky settings" } }, [
     group("Place", places.group),
+    group("Night", night.group),
     group("Time", speed, speedValue),
     group("Exposure", exposure.group),
     group("Layers", element("div", { className: "chips" }, layerButtons.map(({ button }) => button))),
@@ -177,6 +193,7 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
     root.dataset.panel = open ? "open" : "closed";
     if (open) {
       places.sync(settings.place);
+      night.sync(settings.tonight);
       exposure.sync(settings.trails);
       syncSpeed();
       syncLayers();
@@ -231,6 +248,9 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
       syncSpeed();
     } else if (key === "t") {
       cycleExposure();
+    } else if (key === "n") {
+      sky.setTonight(!settings.tonight);
+      night.sync(settings.tonight);
     } else if (key === "h") {
       setVisible(root.dataset.hud === "hidden");
     } else if (key === "f") {

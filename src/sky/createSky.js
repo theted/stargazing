@@ -3,10 +3,10 @@
 
 import { QUALITY_TIERS, RENDER_TUNING, SKY_DEFAULTS } from "./config.js";
 import { getPlace } from "./places.js";
-import { SIDEREAL_RATE, equatorialToHorizontalMatrix } from "./astro.js";
+import { SIDEREAL_RATE, airmass, equatorialToHorizontalMatrix, horizontalToAltAz, localSiderealTime, raDecToVector } from "./astro.js";
 import { createCamera, dragCamera, glideCamera, releaseCamera, setCameraView, updateCamera, zoomCamera } from "./camera.js";
-import { DEG, clamp, mat3, mat3Multiply, mat3Row, mat3TransformVec3, mat3Transpose, slerp3, smoothstep } from "./math.js";
-import { altitudeForHorizon, createViewport, horizontalToViewMatrix, unprojectPoint } from "./projection.js";
+import { DEG, clamp, mat3, mat3Multiply, mat3Row, mat3TransformVec3, mat3Transpose, normalize3, slerp3, smoothstep } from "./math.js";
+import { altitudeForHorizon, createViewport, horizontalToViewMatrix, projectDirection, unprojectPoint } from "./projection.js";
 import { STAR_STRIDE, createBrightStarData, generateBandStars } from "./stars.js";
 import {
   createMeteorSystem,
@@ -18,10 +18,19 @@ import {
   updateSatellites,
 } from "./events.js";
 import { activeShower, meteorMix } from "./showers.js";
+import { describeMoon, moonState } from "./moon.js";
+import { NIGHT_HOURS, eveningOf } from "./tonight.js";
 import { createPlaceUniforms } from "./render/placeUniforms.js";
 import { MAX_DYNAMIC_STARS, createRenderer } from "./render/renderer.js";
 
 const TIME_WRAP_SECONDS = 4096;
+const ORION = raDecToVector(83.8 * DEG, -1.2 * DEG);
+// The Moon's true radius, and how much larger it is drawn: at its real 2 px its phase
+// could not be seen, much as photographs of the night use a longer lens for it.
+const MOON_RADIUS = 0.26 * DEG;
+const MOON_SCALE = 3.2;
+// How often (in sky time) the Moon's place is worked out again.
+const MOON_REFRESH_MS = 60000;
 
 export const detectQuality = () => {
   if (typeof window === "undefined") return "medium";
@@ -135,8 +144,16 @@ export const createSky = (canvas, options = {}) => {
     cssWidth: 1,
     cssHeight: 1,
     pixelRatio: 1,
-    lst: ((settings.lst ?? place.startLst) / 24) * Math.PI * 2,
+    lst: 0,
     time: 0,
+    // Set when dawn restarts the night, which should not move the camera.
+    keepView: false,
+    // With settings.tonight: when the evening began and the moment now being shown.
+    evening: null,
+    skyTime: 0,
+    moon: null,
+    moonTime: 0,
+    moonlight: 0,
     introElapsed: settings.intro ? 0 : RENDER_TUNING.introSeconds,
     trailAngle: 0,
     auroraTime: 200,
@@ -207,6 +224,92 @@ export const createSky = (canvas, options = {}) => {
     debug: { allsky: 1, stars: 2, dust: 3 }[settings.debug] ?? 0,
     layers: settings.layers,
     place: placeUniforms,
+  };
+
+  // ─── The night ────────────────────────────────────────────────────────────
+
+  const updateMoon = () => {
+    state.moonTime = state.skyTime;
+    state.moon = moonState(new Date(state.skyTime), { lst: state.lst, latitude: place.latitude * DEG });
+  };
+
+  // Sets the clock for the place: its composed hour, or ten o'clock this evening.
+  const beginNight = () => {
+    if (!settings.tonight) {
+      state.lst = ((settings.lst ?? place.startLst) / 24) * Math.PI * 2;
+      state.evening = null;
+      state.moon = null;
+      return;
+    }
+    state.evening = eveningOf(calendarDate(), place.longitude);
+    state.skyTime = state.evening.getTime();
+    state.lst = localSiderealTime(state.evening, place.longitude);
+    updateMoon();
+  };
+
+  // Turns toward what is worth seeing tonight: Orion if it is up, else the Moon.
+  const faceTonight = (view) => {
+    if (!settings.tonight) return view;
+    const toHorizontal = equatorialToHorizontalMatrix(state.lst, place.latitude * DEG, mat3());
+    const target = [ORION, state.moon.direction]
+      .map((direction) => mat3TransformVec3(toHorizontal, direction))
+      .find((direction) => direction[2] > 0.2);
+    return target ? { ...view, azimuth: horizontalToAltAz(target).azimuth / DEG } : view;
+  };
+
+  const advanceNight = (seconds) => {
+    state.lst = (state.lst + SIDEREAL_RATE * seconds) % (Math.PI * 2);
+    if (!state.evening) return;
+    state.skyTime += seconds * 1000;
+    if (Math.abs(state.skyTime - state.moonTime) >= MOON_REFRESH_MS) updateMoon();
+    // Dawn: fade out and begin the same evening again.
+    if (state.skyTime - state.evening.getTime() > NIGHT_HOURS * 3600000 && !state.pendingPlace) {
+      state.pendingPlace = settings.place;
+      state.keepView = true;
+    }
+  };
+
+  // Where the Moon goes on screen and how it is lit, or null when it cannot be seen.
+  const moonFrame = (viewport, fade) => {
+    const moon = state.moon;
+    state.moonlight = 0;
+    if (!moon) return null;
+    const horizontal = mat3TransformVec3(matrices.equatorialToHorizontal, moon.direction);
+    state.moonlight = Math.pow(moon.illumination, 2.2) * smoothstep(-0.02, 0.25, horizontal[2]);
+    if (horizontal[2] < -0.03) return null;
+
+    const view = mat3TransformVec3(matrices.equatorialToView, moon.direction);
+    const centre = projectDirection(view, viewport);
+    if (!centre) return null;
+
+    // Screen directions toward a point on the sphere: a short step from the Moon.
+    const screenToward = (target) => {
+      const stepped = normalize3(moon.direction.map((value, index) => value + 0.01 * target[index]));
+      const point = projectDirection(mat3TransformVec3(matrices.equatorialToView, stepped), viewport) ?? centre;
+      const length = Math.hypot(point[0] - centre[0], point[1] - centre[1]) || 1;
+      return [(point[0] - centre[0]) / length, (point[1] - centre[1]) / length];
+    };
+
+    const up = screenToward([0, 0, 1]);
+    const sunward = screenToward(moon.sun.map((value, index) => value - moon.direction[index]));
+    const cosPhase = clamp(2 * moon.illumination - 1, -1, 1);
+    const sinPhase = Math.sqrt(1 - cosPhase * cosPhase);
+    const lit = [
+      (sunward[0] * up[1] - sunward[1] * up[0]) * sinPhase,
+      (sunward[0] * up[0] + sunward[1] * up[1]) * sinPhase,
+      cosPhase,
+    ];
+    const air = airmass(Math.asin(clamp(horizontal[2], -1, 1)));
+
+    return {
+      x: centre[0],
+      y: centre[1],
+      radius: Math.max((MOON_SCALE * viewport.scale * MOON_RADIUS) / 2, 7 * state.pixelRatio),
+      up,
+      light: lit,
+      illumination: moon.illumination,
+      tint: Array.from(frame.extinction, (k) => Math.exp(-k * air) * fade),
+    };
   };
 
   // ─── Size ─────────────────────────────────────────────────────────────────
@@ -286,6 +389,12 @@ export const createSky = (canvas, options = {}) => {
     frame.trailAngle = state.trailAngle;
     // Untrailed faint stars would sit as static dots among the trails, so they fade.
     frame.trailDimming = 2.2 * smoothstep(0, 2 * DEG, state.trailAngle);
+    // Moonlight washes out the faint sky, as it does outside.
+    frame.moon = moonFrame(viewport, intro);
+    const moonlight = state.moonlight;
+    frame.referenceMagnitude -= 0.8 * moonlight;
+    frame.milkyWayGain = tuning.milkyWayGain * (1 - 0.7 * moonlight);
+    frame.moonlight = moonlight;
     frame.auroraStrength = settings.layers.aurora ? place.atmosphere.aurora * intro : 0;
     frame.auroraTime = state.auroraTime;
     // Snow and sand pick up the sky's light; an aurora tints the ground green.
@@ -370,7 +479,7 @@ export const createSky = (canvas, options = {}) => {
     }
 
     const timeScale = reducedMotion ? Math.min(settings.timeScale, 1) : settings.timeScale;
-    state.lst = (state.lst + SIDEREAL_RATE * timeScale * dt) % (Math.PI * 2);
+    advanceNight(timeScale * dt);
 
     // A trail grows like a real exposure (at least over a few seconds) and retracts
     // quickly when the shutter closes.
@@ -530,11 +639,16 @@ export const createSky = (canvas, options = {}) => {
     settings.place = key;
     placeUniforms = createPlaceUniforms(place);
     shower = activeShower(calendarDate());
-    state.lst = (place.startLst / 24) * Math.PI * 2;
+    // A URL's sidereal time describes the first view only.
+    settings.lst = undefined;
+    beginNight();
     meteors.active.length = 0;
     satellites.active.length = 0;
-    setCameraView(camera, frameView(place.view));
-    state.framed = true;
+    if (!state.keepView) {
+      setCameraView(camera, frameView(faceTonight(place.view)));
+      state.framed = true;
+    }
+    state.keepView = false;
   };
 
   const api = {
@@ -553,7 +667,12 @@ export const createSky = (canvas, options = {}) => {
     // Lines for the caption about what is special in this sky right now.
     get notes() {
       const radiant = radiantNow();
-      return settings.layers.meteors && radiant && radiant[2] > 0.05 ? [`${shower.name} meteor shower`] : [];
+      const lines = [];
+      if (state.evening) {
+        lines.push(`Tonight from ten o'clock. ${describeMoon(state.moon)}`);
+      }
+      if (settings.layers.meteors && radiant && radiant[2] > 0.05) lines.push(`${shower.name} meteor shower`);
+      return lines;
     },
     get placeKey() {
       return settings.place;
@@ -571,6 +690,12 @@ export const createSky = (canvas, options = {}) => {
     },
     setTrails: (minutes) => {
       settings.trails = Math.max(0, minutes);
+    },
+    // Switches between each place's composed night and tonight's real one.
+    setTonight: (enabled, { immediate = false } = {}) => {
+      settings.tonight = Boolean(enabled);
+      if (immediate) applyPlace(settings.place);
+      else state.pendingPlace = state.pendingPlace ?? settings.place;
     },
     setLayer: (name, enabled) => {
       settings.layers[name] = Boolean(enabled);
@@ -610,7 +735,8 @@ export const createSky = (canvas, options = {}) => {
   };
 
   resize();
-  if (!settings.view) setCameraView(camera, frameView(place.view));
+  beginNight();
+  if (!settings.view) setCameraView(camera, frameView(faceTonight(place.view)));
   start();
   return api;
 };

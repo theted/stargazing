@@ -14,6 +14,7 @@ import meteorFrag from "./shaders/meteor.frag?raw";
 import auroraFrag from "./shaders/aurora.frag?raw";
 import { createProgram, createRenderTarget, createStaticBuffer } from "./gl.js";
 import { createMilkyWayBaker } from "./milkyWayBaker.js";
+import { createExtras } from "./extras.js";
 import { DUST_STAR_BYTES, STAR_STRIDE } from "../stars.js";
 import { EQUATORIAL_TO_GALACTIC } from "../astro.js";
 import { mat3Transpose } from "../math.js";
@@ -85,6 +86,7 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, trailSeg
   const baker = createMilkyWayBaker(gl, { size: bakeSize });
   const starTarget = createRenderTarget(gl, 1, 1);
   const emptyVao = gl.createVertexArray();
+  const extras = createExtras(gl);
 
   const cornerBuffer = createStaticBuffer(gl, QUAD_CORNERS);
   const brightBuffer = createStaticBuffer(gl, brightStars.data);
@@ -264,7 +266,7 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, trailSeg
     gl.uniform1f(u.uTrailAngle, frame.trailAngle);
     gl.uniform3fv(u.uExtinction, frame.extinction);
     gl.uniform1f(u.uAtmosphereOn, frame.layers.atmosphere ? 1 : 0);
-    gl.uniform1f(u.uSkyGlow, place.skyGlow);
+    gl.uniform1f(u.uSkyGlow, place.skyGlow * (1 + 3.5 * (frame.moonlight ?? 0)));
     gl.uniform2fv(u.uAirglow, place.airglow);
     gl.uniform4fv(u.uDome, place.dome);
     gl.uniform3fv(u.uDomeColor, place.domeColor);
@@ -311,6 +313,7 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, trailSeg
     drawTrails(frame);
     drawMeteors(frame);
     drawStars(frame);
+    extras.drawMoon(frame);
     gl.disable(gl.BLEND);
 
     if (frame.auroraStrength > 0) {
@@ -325,6 +328,7 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, trailSeg
 
   const dispose = () => {
     baker.dispose();
+    extras.dispose();
     starTarget.dispose();
     auroraTarget.dispose();
     [cornerBuffer, brightBuffer, fieldBuffer, dustBuffer, trailStripBuffer, meteorStripBuffer, dynamicBuffer].forEach(

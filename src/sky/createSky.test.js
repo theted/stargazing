@@ -94,4 +94,23 @@ describe("the sky runtime", () => {
     expect(fromTop).toBeLessThan(0.95);
     sky.dispose();
   });
+
+  it("shows the real sky for ten this evening, with the Moon", () => {
+    const { canvas, calls, step } = createHarness();
+    const sky = createSky(canvas, { quality: "low", intro: false, tonight: true, date: "2026-12-27T12:00:00Z" });
+    step();
+
+    // Cerro Paranal at 22:00 local mean time on 27 December: sidereal time about 04h 25m.
+    expect((sky.localSiderealTime * 12) / Math.PI).toBeCloseTo(4.4, 0);
+    expect(sky.notes[0]).toMatch(/Waning gibbous moon, \d+% lit/);
+    // Orion is up, so the view turns north-east to meet it.
+    expect(sky.camera.azimuth).toBeLessThan(90);
+    expect(calls.some(([name, args]) => name === "drawArrays" && args[2] === 4)).toBe(true);
+
+    sky.setTonight(false, { immediate: true });
+    step();
+    expect((sky.localSiderealTime * 12) / Math.PI).toBeCloseTo(14.2, 1);
+    expect(sky.notes).toEqual([]);
+    sky.dispose();
+  });
 });
