@@ -2,8 +2,8 @@
   color-scheme: dark;
   --night: #03050a;
   --ink: rgba(234, 238, 247, 0.9);
-  --ink-soft: rgba(206, 214, 232, 0.6);
-  --ink-faint: rgba(206, 214, 232, 0.36);
+  --ink-soft: rgba(206, 214, 232, 0.74);
+  --ink-faint: rgba(206, 214, 232, 0.58);
   --glass: rgba(8, 11, 20, 0.58);
   --glass-edge: rgba(255, 255, 255, 0.09);
   --accent: rgba(178, 216, 255, 0.95);
@@ -348,6 +348,12 @@ body[data-fallback="true"] .fallback {
 
   .caption {
     right: calc(var(--gutter) + 3.4rem);
+  }
+
+  /* The panel covers the caption on a narrow screen; let it step aside. */
+  body[data-panel="open"] .caption {
+    opacity: 0;
+    transition-duration: 0.25s;
   }
 }
 
