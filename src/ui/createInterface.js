@@ -94,6 +94,7 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
     const notes = sky.notes.join(". ");
     if (captionNote.textContent !== notes) captionNote.textContent = notes;
     captionNote.hidden = !notes;
+    hud.style.setProperty("--daylight", sky.daylight.toFixed(2));
   };
 
   // ─── Panel ────────────────────────────────────────────────────────────────
