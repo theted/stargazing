@@ -61,16 +61,20 @@ export const createSky = (canvas, options = {}) => {
   const brightStars = createBrightStarData({ colorSaturation: RENDER_TUNING.starSaturation });
   // Field stars wait for the baked galaxy so they can follow its clouds and lanes.
   let fieldStars = { data: new Float32Array(0), count: 0, limit: 0 };
-  const renderer = createRenderer(gl, {
-    bakeSize: quality.bakeSize,
-    brightStars,
-    fieldStars,
-    trailSegments: quality.trailSegments,
-  });
+  // Everything on the GPU lives in the renderer, so a lost context is healed by making
+  // a new one.
+  const buildRenderer = () =>
+    createRenderer(gl, {
+      bakeSize: quality.bakeSize,
+      brightStars,
+      fieldStars,
+      trailSegments: quality.trailSegments,
+    });
+  let renderer = buildRenderer();
 
   // Once the galaxy is baked: read its light back (asynchronously), then scatter the
   // faint stars along it a few milliseconds per frame so the intro never stutters.
-  const bandStars = { read: null, task: null, done: false };
+  const bandStars = { read: null, task: null, dust: null, done: false };
   const SLICE_MILLISECONDS = 5;
 
   const advanceBandStars = () => {
@@ -103,6 +107,7 @@ export const createSky = (canvas, options = {}) => {
 
     if (step.done) {
       fieldStars = step.value.field;
+      bandStars.dust = step.value.dust;
       renderer.setFieldStars(step.value.field);
       renderer.setDustStars(step.value.dust);
       bandStars.done = true;
@@ -133,6 +138,7 @@ export const createSky = (canvas, options = {}) => {
     lastFrame: 0,
     frameHandle: 0,
     running: false,
+    contextLost: false,
     fps: 0,
     fpsFrames: 0,
     fpsElapsed: 0,
@@ -207,6 +213,7 @@ export const createSky = (canvas, options = {}) => {
       canvas.height = state.height;
     }
   };
+
 
   // A place's framing depends on the screen: resolve its horizon line to an altitude.
   const frameView = (view) => ({
@@ -386,7 +393,26 @@ export const createSky = (canvas, options = {}) => {
     window.cancelAnimationFrame(state.frameHandle);
   };
 
-  const handleVisibility = () => (document.hidden ? stop() : start());
+  const handleVisibility = () => (document.hidden || state.contextLost ? stop() : start());
+
+  // The browser may take the GPU away (driver reset, sleep, too many tabs). Asking to
+  // have it back means preventing the default; every resource then has to be remade.
+  const handleContextLost = (event) => {
+    event.preventDefault();
+    state.contextLost = true;
+    stop();
+  };
+
+  const handleContextRestored = () => {
+    state.contextLost = false;
+    renderer = buildRenderer();
+    if (bandStars.done) {
+      renderer.setDustStars(bandStars.dust);
+    } else if (!bandStars.task) {
+      bandStars.read = null; // the pending read-back belonged to the old context
+    }
+    handleVisibility();
+  };
 
   // ─── Input ────────────────────────────────────────────────────────────────
 
@@ -469,6 +495,8 @@ export const createSky = (canvas, options = {}) => {
   }
 
   listen(document, "visibilitychange", handleVisibility);
+  listen(canvas, "webglcontextlost", handleContextLost);
+  listen(canvas, "webglcontextrestored", handleContextRestored);
 
   // ─── Public API ───────────────────────────────────────────────────────────
 
