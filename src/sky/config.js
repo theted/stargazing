@@ -62,6 +62,8 @@ export const RENDER_TUNING = {
   milkyWayGain: 0.3,
   // Zodiacal light: linear sky units per S10 (one 10th-magnitude star per square degree).
   zodiacalLight: 5e-5,
+  // The ring that ice crystals draw around a bright Moon, where a place has frosty air.
+  moonHalo: 0.03,
   trailGain: 0.55,
   trailFade: 0.7,
   meteorsPerMinute: 2.2,

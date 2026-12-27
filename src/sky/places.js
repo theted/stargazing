@@ -76,6 +76,8 @@ export const PLACES = {
       airglowRed: 0.4,
       lightDomes: [{ azimuth: 118, width: 14, strength: 0.35, color: [1, 0.66, 0.38] }],
       aurora: 1,
+      // Diamond dust in the cold: a halo around a bright Moon.
+      frost: 1,
     },
   },
 

@@ -3,7 +3,7 @@
 
 import { QUALITY_TIERS, RENDER_TUNING, SKY_DEFAULTS } from "./config.js";
 import { getPlace } from "./places.js";
-import { sunDirection } from "./ephemeris.js";
+import { planetPositions, sunDirection } from "./ephemeris.js";
 import {
   SIDEREAL_RATE,
   airmass,
@@ -225,6 +225,7 @@ export const createSky = (canvas, options = {}) => {
     // What lays a glade across the water, the Moon or a low Sun: direction and light.
     lamp: new Float32Array([0, 0, 1]),
     lampLight: new Float32Array(3),
+    halo: 0,
     zodiacal: 0,
     extinction: new Float32Array(3),
     time: 0,
@@ -426,6 +427,19 @@ export const createSky = (canvas, options = {}) => {
       ),
   });
 
+  // The planets that can be picked out now, in words, or null.
+  const visiblePlanets = () => {
+    if (!settings.layers.planets) return null;
+    const lost = -2.5 * Math.log10(frame.twilight.starlight);
+    const names = planetPositions(state.skyTime)
+      .filter(({ direction, magnitude }) => magnitude + lost < 2.5 && dot3(direction, frame.zenith) > 0.05)
+      .sort((a, b) => a.magnitude - b.magnitude)
+      .map(({ name }) => name[0].toUpperCase() + name.slice(1));
+    if (names.length === 0) return null;
+    const last = names.pop();
+    return names.length ? `${names.join(", ")} and ${last} are up` : `${last} is up`;
+  };
+
   // How strongly the Winter Hexagon shows: in season, all six stars up, and only now
   // and then. With reduced motion it simply stays, very faint.
   const hexagonStrength = () => {
@@ -486,6 +500,10 @@ export const createSky = (canvas, options = {}) => {
     frame.referenceMagnitude -= 0.8 * moonlight;
     frame.milkyWayGain = tuning.milkyWayGain * (1 - 0.7 * moonlight);
     frame.moonlight = moonlight;
+    // Frost hangs in the air in the winter half of the year, while the Sun is on the
+    // other side of the equator.
+    const frosty = settings.layers.atmosphere && frame.sun[2] * place.latitude < 0 ? (place.atmosphere.frost ?? 0) : 0;
+    frame.halo = state.sunAltitude < -0.6 ? tuning.moonHalo * frosty * moonlight : 0;
     frame.hexagon = hexagonStrength() * intro * (1 - 0.5 * moonlight) * frame.twilight.starlight;
     frame.auroraStrength = settings.layers.aurora ? place.atmosphere.aurora * intro : 0;
     frame.auroraTime = state.auroraTime;
@@ -771,6 +789,10 @@ export const createSky = (canvas, options = {}) => {
     get date() {
       return new Date(state.skyTime);
     },
+    // How light the sky is, 0 at night to 1 by day, for whatever is laid over it.
+    get daylight() {
+      return settings.layers.atmosphere ? smoothstep(-9, -3, state.sunAltitude) : 0;
+    },
     get localSiderealTime() {
       return state.lst;
     },
@@ -785,6 +807,9 @@ export const createSky = (canvas, options = {}) => {
       if (state.sunAltitude > -0.8) {
         lines.push(isMidnightSun(state.skyTime, place) ? "The Sun does not set tonight" : "The Sun is still up");
       }
+      if (frame.halo > 0.002) lines.push("A halo of ice around the Moon");
+      const planets = visiblePlanets();
+      if (planets) lines.push(planets);
       if (settings.layers.meteors && radiant && radiant[2] > 0.05 && state.sunAltitude < -8) lines.push(`${night.shower.name.replace(/s$/, "")} meteor shower`);
       if (frame.hexagon > 0.3) lines.push("The Winter Hexagon");
       return lines;

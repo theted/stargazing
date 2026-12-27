@@ -55,6 +55,7 @@ uniform float uWaterWave;
 uniform vec3 uWaterColor;
 uniform vec3 uLamp;
 uniform vec3 uLampLight;
+uniform float uHalo;
 
 uniform float uVignette;
 uniform int uDebug;
@@ -151,14 +152,23 @@ vec3 twilight(vec3 h) {
   float lift = 1.0 - s;
   vec3 sky = uTwilightOverhead * (1.0 + vec3(1.5, 1.3, 0.75) * lift * lift * lift * lift);
 
-  vec2 across = h.xy / max(length(h.xy), 1e-4);
+  // How far round toward the Sun, losing its meaning (and its hold) toward the zenith.
   vec2 sunside = uSunward.xy / max(length(uSunward.xy), 1e-4);
-  float toward = exp((dot(across, sunside) - 1.0) * uTwilightShape.x);
+  float toward = exp((dot(h.xy, sunside) - 1.0) * uTwilightShape.x);
   float low = exp(-s / uTwilightShape.y);
   float high = exp(-s / (uTwilightShape.y * 3.4));
   // The long path through the air near the Sun has lost its blue.
   sky *= 1.0 - 0.75 * toward * low;
   return sky + toward * (uTwilightHorizon * low + uTwilightHorizon.r * vec3(0.15, 0.17, 0.085) * high);
+}
+
+// Ice crystals in frosty air bend moonlight by 22° or a little more: a pale ring around the
+// Moon, sharp and faintly red on the inside, with a darker sky within.
+vec3 moonHalo(vec3 h) {
+  float angle = degrees(acos(clamp(dot(h, uLamp), -1.0, 1.0)));
+  float ring = smoothstep(21.2, 22.3, angle) * exp(-max(angle - 22.3, 0.0) / 2.4);
+  vec3 tint = mix(vec3(1.0, 0.7, 0.5), vec3(0.84, 0.93, 1.0), smoothstep(21.2, 22.5, angle));
+  return tint * ring * uHalo;
 }
 
 // The Sun itself, when it does not set: a small disc in its glare, reddened by the air.
@@ -279,6 +289,7 @@ vec3 skyLight(vec3 h, out vec3 transmission) {
   }
   if (uAtmosphereOn > 0.5) {
     sky += airglow(h, transmission) + lightDomes(atan(h.x, h.y), sinAlt) + skyBackground(sinAlt);
+    if (uHalo > 0.0) sky += moonHalo(h) * transmission;
   } else {
     sky += vec3(0.0012, 0.0015, 0.0024);
   }

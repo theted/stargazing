@@ -148,6 +148,26 @@ describe("the sky runtime", () => {
     sky.dispose();
   });
 
+  it("says what is worth looking for", () => {
+    const { canvas, step } = createHarness();
+    const options = { quality: "low", intro: false, tonight: true, place: "lapland", timeScale: 0 };
+    const winter = createSky(canvas, { ...options, date: "2026-12-26" });
+    step();
+    // JPL Horizons has Jupiter, Mars and Saturn up over Abisko, and no Venus.
+    expect(winter.notes).toContain("Jupiter, Mars and Saturn are up");
+    expect(winter.notes).toContain("A halo of ice around the Moon");
+    winter.setLayer("planets", false);
+    expect(winter.notes.join()).not.toMatch(/Jupiter/);
+    winter.dispose();
+
+    // The same Moon in the desert has no ice to shine through.
+    const other = createHarness();
+    const desert = createSky(other.canvas, { ...options, place: "atacama", date: "2026-12-24" });
+    other.step();
+    expect(desert.notes.join()).not.toMatch(/halo/);
+    desert.dispose();
+  });
+
   it("knows when the Sun does not set", () => {
     const { canvas, step } = createHarness();
     const options = { quality: "low", intro: false, tonight: true, place: "lapland", timeScale: 0 };
