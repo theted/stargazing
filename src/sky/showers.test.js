@@ -19,6 +19,10 @@ describe("meteor showers", () => {
     expect(on("2027-01-03").rate).toBeGreaterThan(on("2027-01-01").rate * 5);
   });
 
+  it("hands late August to the Perseids, not the fading Aquariids", () => {
+    for (const day of ["21", "22", "23"]) expect(on(`2026-08-${day}`).name).toBe("Perseids");
+  });
+
   it("have unit radiants", () => {
     SHOWERS.forEach(({ radiant }) => expect(Math.hypot(...radiant)).toBeCloseTo(1, 10));
   });

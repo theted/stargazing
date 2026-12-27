@@ -35,8 +35,9 @@ export const activeShower = (date) => {
   for (const shower of SHOWERS) {
     const days = daysFromPeak(shower, date);
     if (days < -shower.before || days > shower.after) continue;
-    const rate = Math.max(2, shower.zhr * Math.pow(10, -shower.falloff * Math.abs(days)));
-    if (!best || rate > best.rate) best = { ...shower, rate };
+    // Compared before the floor, so two fading showers do not tie on it.
+    const strength = shower.zhr * Math.pow(10, -shower.falloff * Math.abs(days));
+    if (!best || strength > best.strength) best = { ...shower, strength, rate: Math.max(2, strength) };
   }
 
   return best;
