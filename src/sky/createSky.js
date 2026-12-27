@@ -42,6 +42,9 @@ const ORION = raDecToVector(83.8 * DEG, -1.2 * DEG);
 // could not be seen, much as photographs of the night use a longer lens for it.
 const MOON_RADIUS = 0.26 * DEG;
 const MOON_SCALE = 3.2;
+// How much light the Moon and the Sun throw on water, in the shader's display-linear units.
+const MOON_GLADE = 0.016;
+const SUN_GLADE = 0.05;
 // How often (in sky time) the Moon's place is worked out again, and the planets'.
 const MOON_REFRESH_MS = 60000;
 const PLANET_REFRESH_MS = 3600000;
@@ -219,6 +222,9 @@ export const createSky = (canvas, options = {}) => {
     sun: new Float32Array(3),
     sunHorizontal: new Float32Array(3),
     twilight: createTwilight(),
+    // What lays a glade across the water, the Moon or a low Sun: direction and light.
+    lamp: new Float32Array([0, 0, 1]),
+    lampLight: new Float32Array(3),
     zodiacal: 0,
     extinction: new Float32Array(3),
     time: 0,
@@ -331,11 +337,20 @@ export const createSky = (canvas, options = {}) => {
     if (over && !state.pending) state.pending = { place: settings.place, keepView: true, again: true };
   };
 
+  const lightLamp = (direction, strength, color) => {
+    const air = airmass(Math.asin(clamp(direction[2], -1, 1)));
+    const up = strength * smoothstep(-0.01, 0.02, direction[2]);
+    frame.lamp.set(direction);
+    frame.lampLight.set(color.map((value, channel) => value * up * Math.exp(-frame.extinction[channel] * air)));
+  };
+
   // Where the Moon goes on screen and how it is lit, or null when it cannot be seen.
   const moonFrame = (viewport, fade) => {
     const moon = state.moon;
     const horizontal = mat3TransformVec3(matrices.equatorialToHorizontal, moon.direction);
     state.moonlight = Math.pow(moon.illumination, 2.2) * smoothstep(-0.02, 0.25, horizontal[2]);
+    if (frame.sunHorizontal[2] > -0.01) lightLamp(frame.sunHorizontal, SUN_GLADE * fade, [1, 0.8, 0.5]);
+    else lightLamp(horizontal, MOON_GLADE * Math.pow(moon.illumination, 1.5) * fade, [1, 0.94, 0.84]);
     if (horizontal[2] < -0.03) return null;
 
     const view = mat3TransformVec3(matrices.equatorialToView, moon.direction);

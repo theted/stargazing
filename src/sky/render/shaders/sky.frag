@@ -53,6 +53,8 @@ uniform vec3 uGroundLight;
 uniform vec4 uWater;
 uniform float uWaterWave;
 uniform vec3 uWaterColor;
+uniform vec3 uLamp;
+uniform vec3 uLampLight;
 
 uniform float uVignette;
 uniform int uDebug;
@@ -325,6 +327,42 @@ float screenEdgeFade(vec2 uv) {
   return edge.x * edge.y;
 }
 
+// The glade: the road of light the Moon (or a low Sun) lays across the water. Countless
+// wavelets too small for the mirror image each tilt a glint toward the eye, so its
+// brightness follows from how likely the slope is that would do it (Cox & Munk 1954).
+vec3 glade(vec3 h, vec2 surface, vec2 range, vec2 footprint, vec2 slope, float hidden, int waterLayer) {
+  const float WAVELET = 0.11; // in eye heights
+  const float STEEPNESS = 0.05;
+
+  // The mountains may stand in the way, and tower higher over water closer to their foot.
+  float azimuth = atan(uLamp.x, uLamp.y);
+  float skyline = 0.0;
+  for (int layer = 0; layer < waterLayer; layer++) skyline = max(skyline, ridgeAltitude(layer, azimuth));
+  skyline /= max(1.0 + uWater.y / max(-h.z, 1e-4), 0.02);
+  float clear = smoothstep(-0.006, 0.01, asin(uLamp.z) - skyline);
+  // Close under the far shore the water lies in the lee and hardly glitters.
+  clear *= smoothstep(0.0, 0.035, uWater.y - h.z);
+  if (clear <= 0.0) return vec3(0.0);
+
+  vec3 tilt = normalize(uLamp - h);
+  vec2 needed = -tilt.xy / tilt.z;
+
+  // Near by, single wavelets glint; farther off they blend into an even sheen.
+  float resolved = exp(-0.5 * pow(TAU / WAVELET * 0.35 * max(footprint.x, footprint.y), 2.0));
+  if (resolved > 0.01) {
+    vec2 p = surface / WAVELET;
+    float t = uTime * 1.6;
+    slope += STEEPNESS * 1.7 * resolved * vec2(noise2(p + vec2(t, 0.3 * t)), noise2(p * 1.13 + vec2(19.0 - 0.4 * t, t)));
+  }
+  float variance = 0.5 * hidden + STEEPNESS * STEEPNESS * (1.0 - 0.85 * resolved * resolved);
+  vec2 miss = needed - slope;
+  float chance = exp(-dot(miss, miss) / (2.0 * variance)) / (TAU * variance);
+
+  float facing = clamp(dot(-h, tilt), 0.0, 1.0);
+  float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
+  return uLampLight * clear * fresnel * chance / (4.0 * max(-h.z, 0.01) * pow(tilt.z, 4.0));
+}
+
 // A calm lake or fjord mirrors the sky. The view ray meets the surface and reflects off
 // the local wave slope; the reflected ray picks up the diffuse sky, the aurora, the star
 // buffer and the far shore.
@@ -382,6 +420,9 @@ vec3 waterSurface(vec3 h, float azimuth, float pixel, float ground[3], vec3 mist
   vec3 image = toneMap(light * fresnel);
   image = drawLayers(image, ground, 0, waterLayer, azimuth, reflectedAltitude + 2.0 * uWater.y, pixel + spread,
                      mistColor, uFade * fresnel);
+  if (uLampLight.r > 0.0) {
+    image = 1.0 - (1.0 - image) * exp(-glade(h, surface, range, footprint, slope, hidden, waterLayer));
+  }
   return image + uWaterColor * (1.0 - fresnel) * uFade;
 }
 

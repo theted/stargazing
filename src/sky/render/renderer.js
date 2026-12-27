@@ -322,6 +322,8 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, planets,
     gl.uniform4fv(u.uWater, place.water);
     gl.uniform1f(u.uWaterWave, place.waterWave);
     gl.uniform3fv(u.uWaterColor, place.waterColor);
+    gl.uniform3fv(u.uLamp, frame.lamp);
+    gl.uniform3fv(u.uLampLight, frame.lampLight);
     gl.uniform1f(u.uVignette, frame.vignette);
     gl.uniform1f(u.uAuroraOn, frame.auroraStrength > 0 ? 1 : 0);
     gl.uniform3fv(u.uSunward, frame.sunHorizontal);
