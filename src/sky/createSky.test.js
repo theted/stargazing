@@ -140,7 +140,7 @@ describe("the sky runtime", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-14T21:00:00Z"));
     const { canvas, step } = createHarness();
-    const composed = createSky(canvas, { quality: "low", intro: false });
+    const composed = createSky(canvas, { quality: "low", intro: false, place: "lapland" });
     step();
     expect(composed.notes).toContain("Geminid meteor shower");
 
