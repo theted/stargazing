@@ -599,7 +599,10 @@ export const createSky = (canvas, options = {}) => {
     } else if (pointers.size === 2) {
       const [a, b] = [...pointers.values()];
       const distance = Math.hypot(a.x - b.x, a.y - b.y);
-      if (pinchDistance > 0 && distance > 0) zoomCamera(camera, pinchDistance / distance);
+      if (pinchDistance > 0 && distance > 0) {
+        state.framed = false;
+        zoomCamera(camera, pinchDistance / distance);
+      }
       pinchDistance = distance;
     }
   };
@@ -621,6 +624,7 @@ export const createSky = (canvas, options = {}) => {
   const handleWheel = (event) => {
     event.preventDefault();
     const pixels = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
+    state.framed = false;
     zoomCamera(camera, Math.exp(pixels * 0.0012));
   };
 
