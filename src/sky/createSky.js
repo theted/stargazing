@@ -505,7 +505,9 @@ export const createSky = (canvas, options = {}) => {
     const frosty = settings.layers.atmosphere && frame.sun[2] * place.latitude < 0 ? (place.atmosphere.frost ?? 0) : 0;
     frame.halo = state.sunAltitude < -0.6 ? tuning.moonHalo * frosty * moonlight : 0;
     frame.hexagon = hexagonStrength() * intro * (1 - 0.5 * moonlight) * frame.twilight.starlight;
-    frame.auroraStrength = settings.layers.aurora ? place.atmosphere.aurora * intro : 0;
+    // By daylight the aurora is lost, and not worth drawing.
+    const auroraShows = settings.layers.aurora && frame.twilight.starlight > 0.004;
+    frame.auroraStrength = auroraShows ? place.atmosphere.aurora * intro : 0;
     frame.auroraTime = state.auroraTime;
     // Snow and sand pick up the sky's light; an aurora tints the ground green, and
     // twilight turns snow blue.
