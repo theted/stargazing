@@ -139,6 +139,9 @@ export const createSky = (canvas, options = {}) => {
     frameHandle: 0,
     running: false,
     contextLost: false,
+    // True while the view is still the place's own composition (not dragged), so it can
+    // be recomposed when the screen changes shape.
+    framed: !settings.view,
     fps: 0,
     fpsFrames: 0,
     fpsElapsed: 0,
@@ -202,6 +205,7 @@ export const createSky = (canvas, options = {}) => {
 
   const resize = () => {
     const bounds = canvas.getBoundingClientRect();
+    const previous = [state.cssWidth, state.cssHeight];
     state.cssWidth = Math.max(1, bounds.width || window.innerWidth);
     state.cssHeight = Math.max(1, bounds.height || window.innerHeight);
     state.pixelRatio = Math.min(window.devicePixelRatio || 1, quality.dprCap);
@@ -212,8 +216,17 @@ export const createSky = (canvas, options = {}) => {
       canvas.width = state.width;
       canvas.height = state.height;
     }
+
+    return previous[0] !== state.cssWidth || previous[1] !== state.cssHeight;
   };
 
+  // Turning a phone would otherwise leave the old tilt, with the horizon off screen.
+  const recompose = () => {
+    if (!state.framed) return;
+    const { altitude } = frameView({ ...place.view, fov: camera.targetFov });
+    if (camera.glide) camera.glide.altitude = altitude;
+    else camera.altitude = altitude;
+  };
 
   // A place's framing depends on the screen: resolve its horizon line to an altitude.
   const frameView = (view) => ({
@@ -373,7 +386,7 @@ export const createSky = (canvas, options = {}) => {
     state.introElapsed += dt;
     updateCamera(camera, dt);
 
-    resize();
+    if (resize()) recompose();
     prepareFrame();
     updateEvents(dt);
     renderer.draw(frame);
@@ -448,6 +461,7 @@ export const createSky = (canvas, options = {}) => {
     pointers.set(event.pointerId, current);
 
     if (pointers.size === 1) {
+      state.framed = false;
       dragCamera(camera, current.x - previous.x, current.y - previous.y, degreesPerPixel(), dt);
     } else if (pointers.size === 2) {
       const [a, b] = [...pointers.values()];
@@ -509,6 +523,7 @@ export const createSky = (canvas, options = {}) => {
     meteors.active.length = 0;
     satellites.active.length = 0;
     setCameraView(camera, frameView(place.view));
+    state.framed = true;
   };
 
   const api = {
@@ -544,7 +559,10 @@ export const createSky = (canvas, options = {}) => {
     setLayer: (name, enabled) => {
       settings.layers[name] = Boolean(enabled);
     },
-    resetView: () => glideCamera(camera, frameView(place.view)),
+    resetView: () => {
+      state.framed = true;
+      glideCamera(camera, frameView(place.view));
+    },
     // Launches a meteor now, optionally through a point given in CSS pixels;
     // `fireball: true` forces a bright one.
     triggerMeteor: ({ fireball = false, x, y } = {}) => {

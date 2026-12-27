@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createSky } from "./createSky.js";
+import { createViewport, horizontalToViewMatrix, projectDirection } from "./projection.js";
+import { mat3TransformVec3 } from "./math.js";
+import { RENDER_TUNING } from "./config.js";
 
 // Just enough of a browser to run the loop: a WebGL context that accepts every call,
 // and animation frames that run when asked.
@@ -72,6 +75,23 @@ describe("the sky runtime", () => {
     handlers.webglcontextrestored();
     expect(count(calls, "createProgram")).toBe(programs * 2);
     expect(step()).toBe(1);
+    sky.dispose();
+  });
+
+  it("keeps the horizon on screen when a phone is turned", () => {
+    const { canvas, size, step } = createHarness({ width: 390, height: 844 });
+    const sky = createSky(canvas, { quality: "low", intro: false });
+    step();
+    Object.assign(size, { width: 844, height: 390 });
+    step();
+
+    const { azimuth, altitude, fov } = sky.camera;
+    const radians = (azimuth * Math.PI) / 180;
+    const horizon = mat3TransformVec3(horizontalToViewMatrix(azimuth, altitude), [Math.sin(radians), Math.cos(radians), 0]);
+    const point = projectDirection(horizon, createViewport(844, 390, fov, RENDER_TUNING.projectionAlpha));
+    const fromTop = 1 - point[1] / 390;
+    expect(fromTop).toBeGreaterThan(0.6);
+    expect(fromTop).toBeLessThan(0.95);
     sky.dispose();
   });
 });
