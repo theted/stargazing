@@ -24,6 +24,8 @@ Repository guidance for coding agents working on the stargazing sky.
 - `src/sky/config.js` is the tuning surface (`SKY_DEFAULTS`, `RENDER_TUNING`, `QUALITY_TIERS`).
 - `src/sky/places.js` holds observing sites as data; `src/sky/milkyway.js` the galaxy's
   named features.
+- `src/sky/showers.js`, `moon.js`, `tonight.js` and `hexagon.js` hold what depends on the
+  date; they stay pure and take the date as an argument. `?date=YYYY-MM-DD` pins it.
 - `src/sky/astro.js` (frames, sidereal time, colour) and `src/sky/projection.js` (camera
   projection) stay pure and mirror the GLSL in `render/shaders/common.glsl`.
 - `src/sky/stars.js` generates star data; `src/sky/events.js` meteors and satellites.
@@ -65,5 +67,7 @@ Repository guidance for coding agents working on the stargazing sky.
 - New knobs go in `src/sky/config.js`; new sites in `src/sky/places.js`.
 - New visual feature? First decide whether it is data (places, galaxy features),
   generation, per-frame state, or a render pass.
+- The GPU can be taken away: every GPU resource must be created inside `createRenderer`,
+  which is run again when the context is restored.
 - Keep the JS and GLSL versions of the projection in step (`projection.js` and `common.glsl`).
 - Regenerate the catalogue with `scripts/build-star-catalog.mjs`, never by hand.
