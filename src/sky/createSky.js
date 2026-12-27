@@ -135,7 +135,8 @@ export const createSky = (canvas, options = {}) => {
     if (!pinned || Number.isNaN(pinned.getTime())) return new Date();
     return bare ? new Date(pinned.getTime() - (place.longitude / 15) * 3600000) : pinned;
   };
-  let shower = activeShower(calendarDate());
+  let today = calendarDate();
+  let shower = activeShower(today);
   // The radiant in the horizontal frame now, or null outside any shower.
   const radiantNow = () => (shower ? mat3TransformVec3(matrices.equatorialToHorizontal, shower.radiant) : null);
   const camera = createCamera(settings.view ?? { ...place.view, altitude: 25 });
@@ -245,10 +246,24 @@ export const createSky = (canvas, options = {}) => {
       state.moon = null;
       return;
     }
-    state.evening = eveningOf(calendarDate(), place.longitude);
+    state.evening = eveningOf(today, place.longitude);
     state.skyTime = state.evening.getTime();
     state.lst = localSiderealTime(state.evening, place.longitude);
     updateMoon();
+  };
+
+  // The page may sleep for days, so the calendar is looked at again every minute.
+  let dateChecked = Date.now();
+  const checkDate = () => {
+    if (Date.now() - dateChecked < 60000) return;
+    dateChecked = Date.now();
+    today = calendarDate();
+    shower = activeShower(today);
+    const moved = state.evening && eveningOf(today, place.longitude).getTime() !== state.evening.getTime();
+    if (moved && !state.pendingPlace) {
+      state.pendingPlace = settings.place;
+      state.keepView = true;
+    }
   };
 
   // Turns toward what is worth seeing tonight: Orion if it is up, else the Moon.
@@ -358,7 +373,7 @@ export const createSky = (canvas, options = {}) => {
   // How strongly the Winter Hexagon shows: in season, all six stars up, and only now
   // and then. With reduced motion it simply stays, very faint.
   const hexagonStrength = () => {
-    if (!settings.layers.hexagon || !hexagonInSeason(calendarDate()) || state.trailAngle > 1e-4) return 0;
+    if (!settings.layers.hexagon || !hexagonInSeason(today) || state.trailAngle > 1e-4) return 0;
     if (HEXAGON.some((corner) => dot3(corner, frame.zenith) < 0.01)) return 0;
     return reducedMotion ? 0.5 : hexagonGlow(state.time);
   };
@@ -492,6 +507,7 @@ export const createSky = (canvas, options = {}) => {
     }
 
     const timeScale = reducedMotion ? Math.min(settings.timeScale, 1) : settings.timeScale;
+    checkDate();
     advanceNight(timeScale * dt);
 
     // A trail grows like a real exposure (at least over a few seconds) and retracts
@@ -655,7 +671,8 @@ export const createSky = (canvas, options = {}) => {
     place = getPlace(key);
     settings.place = key;
     placeUniforms = createPlaceUniforms(place);
-    shower = activeShower(calendarDate());
+    today = calendarDate();
+    shower = activeShower(today);
     // A URL's sidereal time describes the first view only.
     settings.lst = undefined;
     beginNight();
@@ -682,7 +699,7 @@ export const createSky = (canvas, options = {}) => {
       return state.lst;
     },
     get hexagonSeason() {
-      return hexagonInSeason(calendarDate());
+      return hexagonInSeason(today);
     },
     // Lines for the caption about what is special in this sky right now.
     get notes() {
