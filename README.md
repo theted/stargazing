@@ -9,7 +9,7 @@ shadow, and in Lapland an aurora hangs its curtains over the spruce forest.
 
 ![Green aurora curtains over a spruce treeline at Abisko in Swedish Lapland](docs/screenshot-lapland.webp)
 
-![Orion inside the faintly traced Winter Hexagon, with a waning gibbous Moon rising over the Atacama, as seen with Tonight on 27 December](docs/screenshot-winter.webp)
+![Orion inside the faintly traced Winter Hexagon, with a waning gibbous Moon rising over the Atacama, as seen with Tonight on 26 December](docs/screenshot-winter.webp)
 
 It runs in any browser with WebGL 2, with no runtime dependencies.
 
