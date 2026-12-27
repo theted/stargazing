@@ -25,6 +25,10 @@ uniform vec3 uPole;
 uniform sampler2D uStars;
 uniform sampler2D uAurora;
 uniform float uAuroraOn;
+uniform vec3 uSunward;
+uniform vec3 uTwilightOverhead;
+uniform vec3 uTwilightHorizon;
+uniform vec2 uTwilightShape;
 uniform vec3 uSun;
 uniform vec3 uEclipticPole;
 uniform float uZodiacal;
@@ -137,6 +141,33 @@ vec3 skyBackground(float sinAlt) {
   return mix(zenith, horizon, lift) * uSkyGlow;
 }
 
+// Twilight, already adapted to the eye (see twilight.js): blue overhead, paling downward,
+// and over the hidden Sun a band of ember, straw and faint green along the horizon.
+vec3 twilight(vec3 h) {
+  if (uTwilightOverhead.b <= 0.0) return vec3(0.0);
+  float s = clamp(h.z, 0.0, 1.0);
+  float lift = 1.0 - s;
+  vec3 sky = uTwilightOverhead * (1.0 + vec3(1.5, 1.3, 0.75) * lift * lift * lift * lift);
+
+  vec2 across = h.xy / max(length(h.xy), 1e-4);
+  vec2 sunside = uSunward.xy / max(length(uSunward.xy), 1e-4);
+  float toward = exp((dot(across, sunside) - 1.0) * uTwilightShape.x);
+  float low = exp(-s / uTwilightShape.y);
+  float high = exp(-s / (uTwilightShape.y * 3.4));
+  // The long path through the air near the Sun has lost its blue.
+  sky *= 1.0 - 0.75 * toward * low;
+  return sky + toward * (uTwilightHorizon * low + uTwilightHorizon.r * vec3(0.15, 0.17, 0.085) * high);
+}
+
+// The Sun itself, when it does not set: a small disc in its glare, reddened by the air.
+vec3 sunlight(vec3 h) {
+  if (uSunward.z < -0.02 || uAtmosphereOn < 0.5) return vec3(0.0);
+  float angle = degrees(acos(clamp(dot(h, uSunward), -1.0, 1.0)));
+  float shine = 30.0 * smoothstep(0.34, 0.26, angle) + 1.1 * exp(-angle / 2.2) + 0.55 * exp(-angle / 14.0);
+  vec3 tint = exp(-vec3(0.012, 0.04, 0.095) * airmass(uSunward.z));
+  return tint * shine * smoothstep(-0.02, 0.01, uSunward.z);
+}
+
 // ── Landscape ───────────────────────────────────────────────────────────────
 
 // Skylines are baked by ridges.frag: 16384 samples per layer from azimuth −π, in
@@ -201,8 +232,9 @@ vec3 drawLayers(vec3 color, float ground[3], int first, int last, float azimuth,
     if (cover <= 0.0) continue;
 
     vec4 tint = uRidgeColor[layer];
-    float depth = clamp((ground[layer] - altitude) / max(uRidge[layer].y * 0.9, 0.01), 0.0, 1.0);
-    vec3 land = mix(tint.rgb, tint.rgb + mistColor, tint.a * smoothstep(0.0, 1.0, depth));
+    // Mist lies in the valleys: thick at the foot of a ridge, gone toward its crest.
+    float height = clamp((altitude - uRidge[layer].x) / max(uRidge[layer].y * 0.9, 0.01), 0.0, 1.0);
+    vec3 land = tint.rgb + mistColor * tint.a * (1.0 - smoothstep(0.0, 1.0, height));
 
     // The nearest ground catches a little sky light (snow under an aurora glows).
     if (layer == 2) {
@@ -218,7 +250,7 @@ vec3 drawLayers(vec3 color, float ground[3], int first, int last, float azimuth,
 
 // ── Sky ─────────────────────────────────────────────────────────────────────
 
-// Diffuse light arriving from direction h, before exposure and tone mapping. The aurora
+// Diffuse light arriving from direction h, exposed but not yet tone mapped. The aurora
 // lives in a screen-space buffer, so callers add it themselves.
 vec3 skyLight(vec3 h, out vec3 transmission) {
   float sinAlt = h.z;
@@ -248,7 +280,7 @@ vec3 skyLight(vec3 h, out vec3 transmission) {
   } else {
     sky += vec3(0.0012, 0.0015, 0.0024);
   }
-  return sky;
+  return sky * uExposure + twilight(h) * uFade;
 }
 
 // ── Water ───────────────────────────────────────────────────────────────────
@@ -312,7 +344,7 @@ vec3 waterSurface(vec3 h, float azimuth, float pixel, float ground[3], vec3 mist
   float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
 
   vec3 transmission;
-  vec3 light = skyLight(reflected, transmission) * uExposure;
+  vec3 light = skyLight(reflected, transmission);
 
   // The unresolved slopes smear the mirror image up and down. Taps along that smear read
   // the star buffer from a mip level as wide as the gap between them, so it stays
@@ -393,12 +425,12 @@ void main() {
   vec3 color = vec3(0.0);
   if (uLandscapeOn < 0.5 || altitude > uLandscapeFloor - pixel) {
     vec3 transmission;
-    vec3 sky = skyLight(h, transmission);
+    vec3 sky = skyLight(h, transmission) + sunlight(h) * uFade;
     if (uAuroraOn > 0.5) {
-      sky += texture(uAurora, screen).rgb * sqrt(transmission);
+      sky += texture(uAurora, screen).rgb * sqrt(transmission) * uExposure;
     }
 
-    color = toneMap(sky * uExposure);
+    color = toneMap(sky);
     vec3 stars = texture(uStars, screen).rgb;
     color = 1.0 - (1.0 - color) * (1.0 - stars);
   }
@@ -407,7 +439,8 @@ void main() {
   // between the far layers and the near ones.
   if (uLandscapeOn > 0.5) {
     if (altitude < uLandscapeTop) {
-      vec3 mist = toneMap((lightDomes(azimuth, 0.02) * 0.5 + skyBackground(0.05) * 0.6) * uExposure);
+      vec3 mist = toneMap((lightDomes(azimuth, 0.02) * 0.5 + skyBackground(0.05) * 0.6) * uExposure +
+                          twilight(vec3(sin(azimuth), cos(azimuth), 0.03)) * 0.085 * uFade);
       float ground[3];
       for (int layer = 0; layer < 3; layer++) ground[layer] = ridgeAltitude(layer, azimuth);
       int waterLayer = uWater.x > -0.5 ? int(uWater.x + 0.5) : 3;

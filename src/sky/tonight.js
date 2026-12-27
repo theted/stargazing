@@ -1,8 +1,7 @@
 // "Tonight": ten in the evening, local mean solar time, on the current evening at a place.
 
 const HOUR = 3600000;
-export const NIGHT_HOURS = 8;
-const DAWN_HOUR = (22 + NIGHT_HOURS) % 24;
+const DAWN_HOUR = 6;
 
 export const eveningOf = (date, longitudeDeg) => {
   const offset = (longitudeDeg / 15) * HOUR;

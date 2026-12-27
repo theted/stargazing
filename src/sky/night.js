@@ -9,7 +9,7 @@
 //
 // Moments are milliseconds UTC. Clock hours are local mean solar time at the place.
 
-import { DEG, TAU, dot3, wrapAngle } from "./math.js";
+import { DEG, TAU, clamp, dot3, wrapAngle } from "./math.js";
 import { SIDEREAL_DAY_SECONDS, SIDEREAL_RATE, localSiderealTime, zenithDirection } from "./astro.js";
 import { sunDirection } from "./ephemeris.js";
 import { moonState } from "./moon.js";
@@ -26,6 +26,28 @@ const localDay = (moment, longitude) => Math.floor((moment + solarOffset(longitu
 
 // Sine of the Sun's altitude at the place.
 export const sunHeight = (moment, place) => dot3(sunDirection(moment), zenithDirection(moment, place));
+
+const altitudeOfSun = (moment, place) => Math.asin(clamp(sunHeight(moment, place), -1, 1)) / DEG;
+
+// A night runs from dusk to dawn: it is over when the Sun, climbing, comes this high (in
+// degrees). One that opened in brighter light, as in a northern summer, ends in the same.
+export const dawnAltitude = (opening, place) => Math.max(-6, altitudeOfSun(opening, place) + 2);
+
+// The dusk before `opening`, or `opening` itself when the Sun has been down for a day.
+export const duskBefore = (opening, place) => {
+  const limit = dawnAltitude(opening, place);
+  const step = 5 * 60000;
+  for (let moment = opening - step; moment > opening - DAY; moment -= step) {
+    if (altitudeOfSun(moment, place) > limit) return moment;
+  }
+  return opening;
+};
+
+// Whether the Sun stays above the horizon all through the night around `moment`.
+export const isMidnightSun = (moment, place) => {
+  const declination = Math.asin(dot3(sunDirection(moment), zenithDirection(moment, { ...place, latitude: 90 }))) / DEG;
+  return Math.abs(place.latitude + declination) > 90 - 0.83;
+};
 
 const isDark = (moment, place) => {
   if (sunHeight(moment, place) > Math.sin(-18 * DEG)) return false;

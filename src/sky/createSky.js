@@ -30,8 +30,8 @@ import {
 } from "./events.js";
 import { activeShower, meteorMix } from "./showers.js";
 import { describeMoon, moonState } from "./moon.js";
-import { NIGHT_HOURS } from "./tonight.js";
-import { openingMoment } from "./night.js";
+import { dawnAltitude, duskBefore, isMidnightSun, openingMoment } from "./night.js";
+import { createTwilight, updateTwilight } from "./twilight.js";
 import { HEXAGON, hexagonGlow, hexagonInSeason } from "./hexagon.js";
 import { createPlaceUniforms } from "./render/placeUniforms.js";
 import { MAX_DYNAMIC_STARS, createRenderer } from "./render/renderer.js";
@@ -45,6 +45,11 @@ const MOON_SCALE = 3.2;
 // How often (in sky time) the Moon's place is worked out again, and the planets'.
 const MOON_REFRESH_MS = 60000;
 const PLANET_REFRESH_MS = 3600000;
+const DAY_MS = 86400000;
+// The colour an aurora lends the ground, and how strongly ground that is grey under the
+// stars takes on the blue of twilight.
+const AURORA_ON_GROUND = [0.0012, 0.005, 0.0026];
+const TWILIGHT_ON_GROUND = 22;
 
 export const detectQuality = () => {
   if (typeof window === "undefined") return "medium";
@@ -143,7 +148,7 @@ export const createSky = (canvas, options = {}) => {
   let place = getPlace(settings.place);
   let placeUniforms = createPlaceUniforms(place);
   // The night on show: the moment it opened on and what the calendar holds for it.
-  const night = { opening: 0, tonight: false, date: null, shower: null };
+  const night = { opening: 0, start: 0, dawn: 0, tonight: false, date: null, shower: null };
   // The radiant in the horizontal frame now, or null outside any shower.
   const radiantNow = () => (night.shower ? mat3TransformVec3(matrices.equatorialToHorizontal, night.shower.radiant) : null);
   const camera = createCamera(settings.view ?? { ...place.view, altitude: 25 });
@@ -158,8 +163,6 @@ export const createSky = (canvas, options = {}) => {
     pixelRatio: 1,
     lst: 0,
     time: 0,
-    // Set when dawn restarts the night, which should not move the camera.
-    keepView: false,
     // The one clock: the moment being shown, in milliseconds UTC. `lst` follows from it.
     skyTime: 0,
     moon: null,
@@ -169,9 +172,13 @@ export const createSky = (canvas, options = {}) => {
     introElapsed: settings.intro ? 0 : RENDER_TUNING.introSeconds,
     trailAngle: 0,
     auroraTime: 200,
-    // Place changes fade through darkness: curtain 1 = fully visible.
+    // The Sun's altitude in degrees, and whether it is on its way up.
+    sunAltitude: -90,
+    sunClimbs: false,
+    // Changes of place or night fade through darkness: curtain 1 = fully visible, and
+    // `pending` is what to show once it has closed: { place, keepView, again }.
     curtain: 1,
-    pendingPlace: null,
+    pending: null,
     lastFrame: 0,
     frameHandle: 0,
     running: false,
@@ -210,6 +217,8 @@ export const createSky = (canvas, options = {}) => {
     // The celestial pole of the night, which everything turns around.
     pole: new Float32Array([0, 0, 1]),
     sun: new Float32Array(3),
+    sunHorizontal: new Float32Array(3),
+    twilight: createTwilight(),
     zodiacal: 0,
     extinction: new Float32Array(3),
     time: 0,
@@ -277,9 +286,18 @@ export const createSky = (canvas, options = {}) => {
     night.tonight = settings.tonight;
     night.date = new Date(night.opening);
     night.shower = activeShower(night.date);
-    setClock(night.opening);
+    night.dawn = dawnAltitude(night.opening, place);
+    night.start = night.opening;
+    setClock(night.start);
     // Parallax moves the Moon between places even at the same moment.
     updateMoon();
+  };
+
+  // The same night once more: Tonight from ten, a place's own night from its dusk, so
+  // that all of it is seen and not only the hours after the view was taken.
+  const repeatNight = () => {
+    night.start = night.tonight ? night.opening : duskBefore(night.opening, place);
+    setClock(night.start);
   };
 
   // The page may sleep for days, so the calendar is looked at again every minute.
@@ -287,15 +305,15 @@ export const createSky = (canvas, options = {}) => {
   const checkDate = () => {
     if (Date.now() - dateChecked < 60000) return;
     dateChecked = Date.now();
-    if (night.tonight && !state.pendingPlace && findOpening() !== night.opening) {
-      state.pendingPlace = settings.place;
-      state.keepView = true;
+    if (night.tonight && !state.pending && findOpening() !== night.opening) {
+      state.pending = { place: settings.place, keepView: true };
     }
   };
 
-  // Turns toward what is worth seeing tonight: Orion if it is up, else the Moon.
+  // Turns toward what is worth seeing tonight: Orion if it is up, else the Moon. While it
+  // is still light, the place's own view.
   const faceTonight = (view) => {
-    if (!settings.tonight) return view;
+    if (!settings.tonight || night.dawn > -6) return view;
     const toHorizontal = skyToHorizontalMatrix(state.skyTime, place);
     const target = [ORION, state.moon.direction]
       .map((direction) => mat3TransformVec3(toHorizontal, direction))
@@ -305,11 +323,12 @@ export const createSky = (canvas, options = {}) => {
 
   const advanceNight = (seconds) => {
     setClock(state.skyTime + seconds * 1000);
-    // Dawn: fade out and begin the same evening again.
-    if (night.tonight && state.skyTime - night.opening > NIGHT_HOURS * 3600000 && !state.pendingPlace) {
-      state.pendingPlace = settings.place;
-      state.keepView = true;
-    }
+  };
+
+  const watchForDawn = () => {
+    // Dawn has broken (or, in a polar night, a whole day has passed).
+    const over = (state.sunClimbs && state.sunAltitude > night.dawn) || state.skyTime - night.start > DAY_MS;
+    if (over && !state.pending) state.pending = { place: settings.place, keepView: true, again: true };
   };
 
   // Where the Moon goes on screen and how it is lit, or null when it cannot be seen.
@@ -415,9 +434,16 @@ export const createSky = (canvas, options = {}) => {
     mat3Transpose(matrices.equatorialToHorizontal, matrices.horizontalToEquatorial);
     frame.zenith.set(mat3Row(matrices.equatorialToHorizontal, 2));
 
+    frame.sunHorizontal.set(mat3TransformVec3(matrices.equatorialToHorizontal, frame.sun));
+    state.sunAltitude = Math.asin(clamp(frame.sunHorizontal[2], -1, 1)) / DEG;
+    state.sunClimbs = frame.sunHorizontal[0] > 0;
+    // Without air there is no twilight, only the black sky and the stars.
+    updateTwilight(frame.twilight, settings.layers.atmosphere ? state.sunAltitude : -90);
+
     const intro = smoothstep(0, 1, state.introElapsed / tuning.introSeconds) * smoothstep(0, 1, state.curtain);
-    // Dark adaptation: the sky brightens first, the faintest stars arrive last.
-    const exposure = tuning.exposure * Math.max(intro * intro, 1e-4);
+    // Dark adaptation: the sky brightens first, the faintest stars arrive last. In
+    // twilight the eye closes down again, for all the light of the night alike.
+    const exposure = tuning.exposure * Math.max(intro * intro, 1e-4) * frame.twilight.starlight;
     const zoomBoost = Math.pow(tuning.referenceFov / camera.fov, tuning.zoomGain * 2);
     const k = settings.layers.atmosphere ? place.atmosphere.extinction * 0.921 : 0;
 
@@ -445,17 +471,21 @@ export const createSky = (canvas, options = {}) => {
     frame.referenceMagnitude -= 0.8 * moonlight;
     frame.milkyWayGain = tuning.milkyWayGain * (1 - 0.7 * moonlight);
     frame.moonlight = moonlight;
-    frame.hexagon = hexagonStrength() * intro * (1 - 0.5 * moonlight);
+    frame.hexagon = hexagonStrength() * intro * (1 - 0.5 * moonlight) * frame.twilight.starlight;
     frame.auroraStrength = settings.layers.aurora ? place.atmosphere.aurora * intro : 0;
     frame.auroraTime = state.auroraTime;
-    // Snow and sand pick up the sky's light; an aurora tints the ground green.
-    frame.groundLight.set(
-      placeUniforms.groundLight.map((value, index) => value + frame.auroraStrength * [0.0012, 0.005, 0.0026][index])
-    );
+    // Snow and sand pick up the sky's light; an aurora tints the ground green, and
+    // twilight turns snow blue.
+    for (let channel = 0; channel < 3; channel += 1) {
+      const starlit = placeUniforms.groundLight[channel];
+      frame.groundLight[channel] =
+        starlit * frame.twilight.starlight +
+        frame.auroraStrength * frame.twilight.starlight * AURORA_ON_GROUND[channel] +
+        starlit * TWILIGHT_ON_GROUND * frame.twilight.overhead[channel];
+    }
     frame.auroraHeading = (place.atmosphere.auroraHeading ?? 0) * DEG;
     // The zodiacal light only shows once twilight has gone, and never beside the Moon.
-    const sunAltitude = Math.asin(clamp(dot3(frame.sun, frame.zenith), -1, 1));
-    frame.zodiacal = tuning.zodiacalLight * smoothstep(-12 * DEG, -20 * DEG, sunAltitude) * (1 - 0.8 * moonlight);
+    frame.zodiacal = tuning.zodiacalLight * smoothstep(-12, -20, state.sunAltitude) * (1 - 0.8 * moonlight);
     frame.layers = settings.layers;
     frame.place = placeUniforms;
     return frame;
@@ -493,7 +523,7 @@ export const createSky = (canvas, options = {}) => {
           end: meteor.end,
           head,
           wake: meteor.fireball ? 0.16 : 0.09,
-          brightness: meteor.brightness * 0.32,
+          brightness: meteor.brightness * 0.32 * frame.twilight.starlight,
           train: (meteor.fireball ? 0.06 : 0.025) * smoothstep(0, 0.4, head) * Math.exp(-afterglow * 2.2),
           trainWidth: 1.6 + afterglow * 3,
           hue: meteor.hue,
@@ -534,7 +564,8 @@ export const createSky = (canvas, options = {}) => {
 
     const timeScale = reducedMotion ? Math.min(settings.timeScale, 1) : settings.timeScale;
     checkDate();
-    advanceNight(timeScale * dt);
+    // A racing clock must not run on into the day while the dawn fades out.
+    advanceNight((state.pending?.again ? Math.min(timeScale, 60) : timeScale) * dt);
 
     // A trail grows like a real exposure (at least over a few seconds) and retracts
     // quickly when the shutter closes.
@@ -547,11 +578,13 @@ export const createSky = (canvas, options = {}) => {
     }
     state.time = (state.time + dt) % TIME_WRAP_SECONDS;
 
-    if (state.pendingPlace) {
-      state.curtain = Math.max(0, state.curtain - dt / 0.7);
+    if (state.pending) {
+      // Dawn closes more slowly than a change of place.
+      state.curtain = Math.max(0, state.curtain - dt / (state.pending.again ? 2.4 : 0.7));
       if (state.curtain === 0) {
-        applyPlace(state.pendingPlace);
-        state.pendingPlace = null;
+        if (state.pending.again) repeatNight();
+        else applyPlace(state.pending.place, state.pending);
+        state.pending = null;
       }
     } else {
       state.curtain = Math.min(1, state.curtain + dt / 1.6);
@@ -563,6 +596,7 @@ export const createSky = (canvas, options = {}) => {
 
     if (resize()) recompose();
     prepareFrame();
+    watchForDawn();
     updateEvents(dt);
     renderer.draw(frame);
 
@@ -693,7 +727,7 @@ export const createSky = (canvas, options = {}) => {
 
   // ─── Public API ───────────────────────────────────────────────────────────
 
-  const applyPlace = (key) => {
+  const applyPlace = (key, { keepView = false } = {}) => {
     place = getPlace(key);
     settings.place = key;
     placeUniforms = createPlaceUniforms(place);
@@ -702,11 +736,10 @@ export const createSky = (canvas, options = {}) => {
     beginNight();
     meteors.active.length = 0;
     satellites.active.length = 0;
-    if (!state.keepView) {
+    if (!keepView) {
       setCameraView(camera, frameView(faceTonight(place.view)));
       state.framed = true;
     }
-    state.keepView = false;
   };
 
   const api = {
@@ -734,7 +767,10 @@ export const createSky = (canvas, options = {}) => {
       const radiant = radiantNow();
       const lines = [];
       if (night.tonight) lines.push(`Tonight from ten o'clock. ${describeMoon(state.moon)}`);
-      if (settings.layers.meteors && radiant && radiant[2] > 0.05) lines.push(`${night.shower.name.replace(/s$/, "")} meteor shower`);
+      if (state.sunAltitude > -0.8) {
+        lines.push(isMidnightSun(state.skyTime, place) ? "The Sun does not set tonight" : "The Sun is still up");
+      }
+      if (settings.layers.meteors && radiant && radiant[2] > 0.05 && state.sunAltitude < -8) lines.push(`${night.shower.name.replace(/s$/, "")} meteor shower`);
       if (frame.hexagon > 0.3) lines.push("The Winter Hexagon");
       return lines;
     },
@@ -743,12 +779,12 @@ export const createSky = (canvas, options = {}) => {
     },
     // Switches site, fading through darkness unless `immediate`.
     setPlace: (key, { immediate = false } = {}) => {
-      // A choice made during the dawn fade gets its own framing.
-      state.keepView = false;
       if (immediate) {
         applyPlace(key);
-      } else if (key !== settings.place || state.pendingPlace) {
-        state.pendingPlace = key;
+        state.pending = null;
+      } else if (key !== settings.place || state.pending) {
+        // A choice made during the dawn fade gets its own framing.
+        state.pending = { place: key };
       }
     },
     setTimeScale: (value) => {
@@ -760,9 +796,12 @@ export const createSky = (canvas, options = {}) => {
     // Switches between each place's composed night and tonight's real one.
     setTonight: (enabled, { immediate = false } = {}) => {
       settings.tonight = Boolean(enabled);
-      state.keepView = false;
-      if (immediate) applyPlace(settings.place);
-      else state.pendingPlace = state.pendingPlace ?? settings.place;
+      if (immediate) {
+        applyPlace(settings.place);
+        state.pending = null;
+      } else {
+        state.pending = { place: state.pending?.place ?? settings.place };
+      }
     },
     setLayer: (name, enabled) => {
       settings.layers[name] = Boolean(enabled);

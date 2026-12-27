@@ -324,6 +324,10 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, planets,
     gl.uniform3fv(u.uWaterColor, place.waterColor);
     gl.uniform1f(u.uVignette, frame.vignette);
     gl.uniform1f(u.uAuroraOn, frame.auroraStrength > 0 ? 1 : 0);
+    gl.uniform3fv(u.uSunward, frame.sunHorizontal);
+    gl.uniform3fv(u.uTwilightOverhead, frame.twilight.overhead);
+    gl.uniform3fv(u.uTwilightHorizon, frame.twilight.horizon);
+    gl.uniform2fv(u.uTwilightShape, frame.twilight.shape);
     gl.uniform3fv(u.uSun, frame.sun);
     gl.uniform3fv(u.uEclipticPole, ECLIPTIC_POLE);
     gl.uniform1f(u.uZodiacal, frame.layers.zodiacalLight ? frame.zodiacal : 0);

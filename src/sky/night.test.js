@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { PLACES } from "./places.js";
-import { momentOfSiderealTime, openingMoment, solarOffset, sunHeight } from "./night.js";
+import { dawnAltitude, duskBefore, isMidnightSun, momentOfSiderealTime, openingMoment, solarOffset, sunHeight } from "./night.js";
 import { localSiderealTime } from "./astro.js";
 import { moonState } from "./moon.js";
 import { DEG, wrapAngle } from "./math.js";
@@ -31,6 +31,23 @@ describe("the night on show", () => {
     expect(onClock(openingMoment(atacama, { tonight: true, date: "2026-12-26" }), atacama)).toBe("2026-12-26T22:00");
     const now = Date.parse("2026-12-28T15:00:00Z");
     expect(onClock(openingMoment(lapland, { tonight: true, now }), lapland)).toBe("2026-12-28T22:00");
+  });
+
+  it("ends at civil dawn, or no brighter than it began", () => {
+    expect(dawnAltitude(Date.parse(atacama.date), atacama)).toBe(-6);
+    // 22:00 on midsummer's eve in Abisko: JPL has the Sun 4.5° up.
+    const midsummer = openingMoment(lapland, { tonight: true, date: "2026-06-21" });
+    expect(dawnAltitude(midsummer, lapland)).toBeCloseTo(6.5, 1);
+    expect(isMidnightSun(midsummer, lapland)).toBe(true);
+    expect(isMidnightSun(openingMoment(lapland, { tonight: true, date: "2026-08-10" }), lapland)).toBe(false);
+  });
+
+  it("began at the dusk before", () => {
+    const dusk = duskBefore(Date.parse(atacama.date), atacama);
+    expect(Math.abs(Math.asin(sunHeight(dusk, atacama)) / DEG + 6)).toBeLessThan(1.3);
+    expect(onClock(dusk, atacama)).toMatch(/^2027-03-07T18/);
+    // Even in Abisko's polar night the noon twilight parts one night from the next.
+    expect(onClock(duskBefore(Date.parse(lapland.date), lapland), lapland)).toMatch(/^2026-12-09T14/);
   });
 
   it.each([0, 4.5, 9, 14.2, 20])("finds the dark for sidereal time %s h", (lst) => {

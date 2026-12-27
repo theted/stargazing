@@ -130,6 +130,43 @@ describe("the sky runtime", () => {
     sky.dispose();
   });
 
+  it("runs a place's own night from dusk to dawn, over and over", () => {
+    const { canvas, step } = createHarness();
+    const sky = createSky(canvas, { quality: "low", intro: false, timeScale: 30000 });
+    const camera = { ...sky.camera };
+    const seen = [];
+    for (let index = 0; index < 700; index += 1) {
+      step();
+      seen.push(sky.date.getTime());
+    }
+    const dawn = Date.parse("2027-03-08T10:05:00Z");
+    const dusk = Date.parse("2027-03-07T23:10:00Z");
+    // Opened at 07:50, faded out in civil dawn, began again in the dusk before.
+    expect(Math.abs(Math.max(...seen) - dawn)).toBeLessThan(20 * 60000);
+    expect(Math.abs(Math.min(...seen) - dusk)).toBeLessThan(20 * 60000);
+    expect(sky.camera.azimuth).toBe(camera.azimuth);
+    sky.dispose();
+  });
+
+  it("knows when the Sun does not set", () => {
+    const { canvas, step } = createHarness();
+    const options = { quality: "low", intro: false, tonight: true, place: "lapland", timeScale: 0 };
+    const summer = createSky(canvas, { ...options, date: "2026-06-21" });
+    step();
+    step();
+    expect(summer.notes).toContain("The Sun does not set tonight");
+    // The place's own view, toward the Sun, not Orion or the Moon.
+    expect(summer.camera.azimuth).toBe(summer.place.view.azimuth);
+    summer.dispose();
+
+    const other = createHarness();
+    const winter = createSky(other.canvas, { ...options, date: "2026-12-21" });
+    other.step();
+    other.step();
+    expect(winter.notes.join()).not.toMatch(/Sun/);
+    winter.dispose();
+  });
+
   it("honours a linked sidereal time", () => {
     const { canvas, step } = createHarness();
     const sky = createSky(canvas, { quality: "low", intro: false, lst: 4.5, timeScale: 0 });
