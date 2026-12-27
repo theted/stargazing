@@ -684,7 +684,7 @@ export const createSky = (canvas, options = {}) => {
       if (state.evening) {
         lines.push(`Tonight from ten o'clock. ${describeMoon(state.moon)}`);
       }
-      if (settings.layers.meteors && radiant && radiant[2] > 0.05) lines.push(`${shower.name} meteor shower`);
+      if (settings.layers.meteors && radiant && radiant[2] > 0.05) lines.push(`${shower.name.replace(/s$/, "")} meteor shower`);
       if (frame.hexagon > 0.3) lines.push("The Winter Hexagon");
       return lines;
     },
