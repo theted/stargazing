@@ -197,6 +197,7 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, planets,
     gl.uniform1f(u.uSigma, frame.sigma);
     gl.uniform1f(u.uSegments, trailSegments);
     gl.uniform1f(u.uTrailAngle, frame.trailAngle);
+    gl.uniform3fv(u.uPole, frame.pole);
     gl.uniform1f(u.uTrailGain, frame.trailGain);
     gl.uniform1f(u.uTrailFade, frame.trailFade);
     gl.uniform1f(u.uMaxSpan, 0.25 * Math.hypot(frame.width, frame.height));
@@ -302,6 +303,7 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, planets,
     gl.uniform1f(u.uFade, frame.fade);
     gl.uniform1f(u.uMilkyWayGain, frame.layers.milkyWay ? frame.milkyWayGain : 0);
     gl.uniform1f(u.uTrailAngle, frame.trailAngle);
+    gl.uniform3fv(u.uPole, frame.pole);
     gl.uniform3fv(u.uExtinction, frame.extinction);
     gl.uniform1f(u.uAtmosphereOn, frame.layers.atmosphere ? 1 : 0);
     gl.uniform1f(u.uSkyGlow, place.skyGlow * (1 + 3.5 * (frame.moonlight ?? 0)));

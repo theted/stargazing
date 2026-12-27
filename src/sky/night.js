@@ -10,7 +10,7 @@
 // Moments are milliseconds UTC. Clock hours are local mean solar time at the place.
 
 import { DEG, TAU, dot3, wrapAngle } from "./math.js";
-import { SIDEREAL_DAY_SECONDS, SIDEREAL_RATE, localSiderealTime, raDecToVector } from "./astro.js";
+import { SIDEREAL_DAY_SECONDS, SIDEREAL_RATE, localSiderealTime, zenithDirection } from "./astro.js";
 import { sunDirection } from "./ephemeris.js";
 import { moonState } from "./moon.js";
 import { eveningOf } from "./tonight.js";
@@ -24,16 +24,14 @@ export const solarOffset = (longitude) => (longitude / 360) * DAY;
 // Midnight UTC of the calendar day it is on the place's own clock.
 const localDay = (moment, longitude) => Math.floor((moment + solarOffset(longitude)) / DAY) * DAY;
 
-const zenithAt = (moment, place) => raDecToVector(localSiderealTime(moment, place.longitude), place.latitude * DEG);
-
 // Sine of the Sun's altitude at the place.
-export const sunHeight = (moment, place) => dot3(sunDirection(moment), zenithAt(moment, place));
+export const sunHeight = (moment, place) => dot3(sunDirection(moment), zenithDirection(moment, place));
 
 const isDark = (moment, place) => {
   if (sunHeight(moment, place) > Math.sin(-18 * DEG)) return false;
-  const lst = localSiderealTime(moment, place.longitude);
-  const moon = moonState(moment, { lst, latitude: place.latitude * DEG });
-  return moon.illumination < 0.15 || dot3(moon.direction, zenithAt(moment, place)) < 0;
+  const zenith = zenithDirection(moment, place);
+  const moon = moonState(moment, zenith);
+  return moon.illumination < 0.15 || dot3(moon.direction, zenith) < 0;
 };
 
 // The moment nearest to `near` when the sidereal time is `lst` (hours) and the sky dark.

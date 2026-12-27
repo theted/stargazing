@@ -32,8 +32,8 @@ export const moonEcliptic = (date) => {
   };
 };
 
-// `lst` and `latitude` (radians) place the observer; omit them for the geocentric view.
-export const moonState = (date, { lst, latitude } = {}) => {
+// `zenith` (J2000) places the observer; omit it for the view from the Earth's centre.
+export const moonState = (date, zenith) => {
   const t = centuries(date);
   const moon = moonEcliptic(date);
   let direction = eclipticToEquatorial(raDecToVector((moon.longitude - PRECESSION * t) * DEG, moon.latitude * DEG));
@@ -42,10 +42,9 @@ export const moonState = (date, { lst, latitude } = {}) => {
   // The Moon waxes while it is east of the Sun along the ecliptic.
   const waxing = dot3(cross3(sun, direction), ECLIPTIC_POLE) > 0;
 
-  if (lst !== undefined) {
+  if (zenith) {
     const distance = 1 / sin(moon.parallax); // Earth radii
-    const observer = raDecToVector(lst, latitude);
-    direction = normalize3(direction.map((value, index) => value * distance - observer[index]));
+    direction = normalize3(direction.map((value, index) => value * distance - zenith[index]));
   }
 
   return {

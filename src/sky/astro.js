@@ -1,11 +1,12 @@
 // Astronomy helpers: celestial frames, sidereal time, extinction and star colour.
 //
 // Frames used throughout:
-//   equatorial  x → (RA 0h, Dec 0°)   y → (RA 6h, Dec 0°)   z → north celestial pole
+//   equatorial  x → (RA 0h, Dec 0°)   y → (RA 6h, Dec 0°)   z → north celestial pole,
+//               all of the year 2000 (J2000), like the catalogue
 //   galactic    x → galactic centre   y → l = 90°           z → north galactic pole
 //   horizontal  x → east              y → north             z → zenith
 
-import { DEG, TAU, clamp, mat3FromRows, mat3TransformVec3 } from "./math.js";
+import { DEG, TAU, clamp, mat3, mat3FromRows, mat3Multiply, mat3Row, mat3TransformVec3 } from "./math.js";
 
 export const SIDEREAL_DAY_SECONDS = 86164.0905;
 export const SIDEREAL_RATE = TAU / SIDEREAL_DAY_SECONDS;
@@ -41,8 +42,8 @@ export const vectorToGalactic = (v) => {
   };
 };
 
-// Rotation taking equatorial vectors into the observer's horizontal frame for a given
-// local sidereal time and latitude (both radians).
+// Rotation taking equatorial vectors *of date* into the observer's horizontal frame for a
+// given local sidereal time and latitude (both radians).
 export const equatorialToHorizontalMatrix = (lst, latitude, out) => {
   const sinT = Math.sin(lst);
   const cosT = Math.cos(lst);
@@ -77,6 +78,35 @@ export const localSiderealTime = (date, longitudeDeg) => {
   const gmstDeg = 280.46061837 + 360.98564736629 * days;
   return (((gmstDeg + longitudeDeg) * DEG) % TAU + TAU) % TAU;
 };
+
+// The Earth's axis wobbles once in 26,000 years, so the equator and equinox that sidereal
+// time counts from have moved 0.4° since the catalogue's epoch. This rotation takes J2000
+// vectors to the equator and equinox of `date` (IAU 1976; Lieske et al. 1977).
+export const precessionMatrix = (date, out) => {
+  const t = (julianDate(date) - 2451545.0) / 36525;
+  const zeta = ((2306.2181 + (0.30188 + 0.017998 * t) * t) * t * DEG) / 3600;
+  const z = ((2306.2181 + (1.09468 + 0.018203 * t) * t) * t * DEG) / 3600;
+  const theta = ((2004.3109 - (0.42665 + 0.041833 * t) * t) * t * DEG) / 3600;
+  const [cZeta, sZeta, cz, sz] = [Math.cos(zeta), Math.sin(zeta), Math.cos(z), Math.sin(z)];
+  const [cTheta, sTheta] = [Math.cos(theta), Math.sin(theta)];
+
+  return mat3FromRows(
+    [cZeta * cTheta * cz - sZeta * sz, -sZeta * cTheta * cz - cZeta * sz, -sTheta * cz],
+    [cZeta * cTheta * sz + sZeta * cz, -sZeta * cTheta * sz + cZeta * cz, -sTheta * sz],
+    [cZeta * sTheta, -sZeta * sTheta, cTheta],
+    out
+  );
+};
+
+// J2000 vectors straight to the horizon of a place at a moment.
+export const skyToHorizontalMatrix = (date, { latitude, longitude }) =>
+  mat3Multiply(
+    equatorialToHorizontalMatrix(localSiderealTime(date, longitude), latitude * DEG, mat3()),
+    precessionMatrix(date)
+  );
+
+// Where straight up points among the stars (J2000).
+export const zenithDirection = (date, place) => mat3Row(skyToHorizontalMatrix(date, place), 2);
 
 // Effective temperature from B−V (Ballesteros 2012).
 export const bvToTemperature = (bv) => {

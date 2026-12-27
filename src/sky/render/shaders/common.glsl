@@ -115,6 +115,12 @@ float fbm2(vec2 p, int octaves, float gain) {
   return sum / norm;
 }
 
+// Turns v about a unit axis (Rodrigues).
+vec3 rotateAbout(vec3 axis, vec3 v, float angle) {
+  float c = cos(angle);
+  return v * c + cross(axis, v) * sin(angle) + axis * dot(axis, v) * (1.0 - c);
+}
+
 // Relative air mass (Kasten & Young) from the sine of the altitude.
 float airmass(float sinAlt) {
   float s = max(sinAlt, 0.0);

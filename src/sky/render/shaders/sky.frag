@@ -21,6 +21,7 @@ uniform float uFade;
 uniform samplerCube uMilkyWay;
 uniform float uMilkyWayGain;
 uniform float uTrailAngle;
+uniform vec3 uPole;
 uniform sampler2D uStars;
 uniform sampler2D uAurora;
 uniform float uAuroraOn;
@@ -229,11 +230,7 @@ vec3 skyLight(vec3 h, out vec3 transmission) {
   if (uMilkyWayGain > 0.0) {
     if (uTrailAngle > 0.0) {
       for (int i = 0; i < 12; i++) {
-        float angle = -uTrailAngle * (float(i) + 0.5) / 12.0;
-        float c = cos(angle);
-        float s = sin(angle);
-        vec3 rotated = vec3(c * equatorial.x - s * equatorial.y, s * equatorial.x + c * equatorial.y, equatorial.z);
-        galaxy += texture(uMilkyWay, rotated).rgb;
+        galaxy += texture(uMilkyWay, rotateAbout(uPole, equatorial, -uTrailAngle * (float(i) + 0.5) / 12.0)).rgb;
       }
       galaxy *= 2.0 / 12.0;
     } else {

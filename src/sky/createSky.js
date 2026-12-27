@@ -4,7 +4,17 @@
 import { QUALITY_TIERS, RENDER_TUNING, SKY_DEFAULTS } from "./config.js";
 import { getPlace } from "./places.js";
 import { sunDirection } from "./ephemeris.js";
-import { SIDEREAL_RATE, airmass, equatorialToHorizontalMatrix, horizontalToAltAz, localSiderealTime, raDecToVector } from "./astro.js";
+import {
+  SIDEREAL_RATE,
+  airmass,
+  equatorialToHorizontalMatrix,
+  horizontalToAltAz,
+  localSiderealTime,
+  precessionMatrix,
+  raDecToVector,
+  skyToHorizontalMatrix,
+  zenithDirection,
+} from "./astro.js";
 import { createCamera, dragCamera, glideCamera, releaseCamera, setCameraView, updateCamera, zoomCamera } from "./camera.js";
 import { DEG, clamp, dot3, mat3, mat3Multiply, mat3Row, mat3TransformVec3, mat3Transpose, normalize3, slerp3, smoothstep } from "./math.js";
 import { altitudeForHorizon, createViewport, horizontalToViewMatrix, projectDirection, unprojectPoint } from "./projection.js";
@@ -174,7 +184,11 @@ export const createSky = (canvas, options = {}) => {
     fpsElapsed: 0,
   };
 
+  // "Equatorial" is J2000 here, as in the catalogue: the precession to the night's own
+  // equator is folded into equatorialToHorizontal and everything derived from it.
   const matrices = {
+    precession: mat3(),
+    equatorialOfDateToHorizontal: mat3(),
     equatorialToHorizontal: mat3(),
     horizontalToView: mat3(),
     equatorialToView: mat3(),
@@ -193,6 +207,8 @@ export const createSky = (canvas, options = {}) => {
     viewToHorizontal: matrices.viewToHorizontal,
     horizontalToEquatorial: matrices.horizontalToEquatorial,
     zenith: new Float32Array(3),
+    // The celestial pole of the night, which everything turns around.
+    pole: new Float32Array([0, 0, 1]),
     sun: new Float32Array(3),
     zodiacal: 0,
     extinction: new Float32Array(3),
@@ -234,11 +250,13 @@ export const createSky = (canvas, options = {}) => {
 
   const updateMoon = () => {
     state.moonTime = state.skyTime;
-    state.moon = moonState(state.skyTime, { lst: state.lst, latitude: place.latitude * DEG });
+    state.moon = moonState(state.skyTime, zenithDirection(state.skyTime, place));
   };
 
   const updatePlanets = () => {
     state.planetTime = state.skyTime;
+    precessionMatrix(state.skyTime, matrices.precession);
+    frame.pole.set(mat3Row(matrices.precession, 2));
     frame.sun.set(sunDirection(state.skyTime));
     planets = createPlanetData(state.skyTime, { colorSaturation: RENDER_TUNING.starSaturation });
     renderer.setPlanets(planets);
@@ -278,7 +296,7 @@ export const createSky = (canvas, options = {}) => {
   // Turns toward what is worth seeing tonight: Orion if it is up, else the Moon.
   const faceTonight = (view) => {
     if (!settings.tonight) return view;
-    const toHorizontal = equatorialToHorizontalMatrix(state.lst, place.latitude * DEG, mat3());
+    const toHorizontal = skyToHorizontalMatrix(state.skyTime, place);
     const target = [ORION, state.moon.direction]
       .map((direction) => mat3TransformVec3(toHorizontal, direction))
       .find((direction) => direction[2] > 0.2);
@@ -389,7 +407,8 @@ export const createSky = (canvas, options = {}) => {
     const tuning = RENDER_TUNING;
     const latitude = place.latitude * DEG;
 
-    equatorialToHorizontalMatrix(state.lst, latitude, matrices.equatorialToHorizontal);
+    equatorialToHorizontalMatrix(state.lst, latitude, matrices.equatorialOfDateToHorizontal);
+    mat3Multiply(matrices.equatorialOfDateToHorizontal, matrices.precession, matrices.equatorialToHorizontal);
     horizontalToViewMatrix(camera.azimuth, camera.altitude, 0, matrices.horizontalToView);
     mat3Multiply(matrices.horizontalToView, matrices.equatorialToHorizontal, matrices.equatorialToView);
     mat3Transpose(matrices.horizontalToView, matrices.viewToHorizontal);
