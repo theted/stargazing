@@ -179,7 +179,7 @@ body[data-intro="pending"] .caption {
   padding: 1.1rem 1.1rem 0.9rem;
   border: 1px solid var(--glass-edge);
   border-radius: 14px;
-  background: var(--glass);
+  background: rgba(8, 11, 20, calc(0.58 + 0.26 * var(--daylight, 0)));
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
   backdrop-filter: blur(18px) saturate(1.2);
   pointer-events: auto;
