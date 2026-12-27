@@ -42,6 +42,14 @@ describe("URL options", () => {
   });
 });
 
+describe("a linked sidereal time", () => {
+  it("asks for the composed night, whatever was saved", () => {
+    expect(readUrlOptions("?lst=14").tonight).toBe(false);
+    expect(readUrlOptions("?lst=14&tonight=1").tonight).toBe(true);
+    expect(readUrlOptions("?lst=").tonight).toBeUndefined();
+  });
+});
+
 describe("settings", () => {
   it("ignore undefined options instead of wiping the defaults", () => {
     const settings = mergeSettings({ timeScale: undefined, place: undefined, layers: { meteors: false, aurora: undefined } });
