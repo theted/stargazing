@@ -97,7 +97,7 @@ describe("the sky runtime", () => {
 
   it("shows the real sky for ten this evening, with the Moon", () => {
     const { canvas, calls, step } = createHarness();
-    const sky = createSky(canvas, { quality: "low", intro: false, tonight: true, date: "2026-12-27T12:00:00Z" });
+    const sky = createSky(canvas, { quality: "low", intro: false, tonight: true, date: "2026-12-26" });
     step();
 
     // Cerro Paranal at 22:00 local mean time on 27 December: sidereal time about 04h 25m.
@@ -111,6 +111,89 @@ describe("the sky runtime", () => {
     step();
     expect((sky.localSiderealTime * 12) / Math.PI).toBeCloseTo(14.2, 1);
     expect(sky.notes).toEqual([]);
+    sky.dispose();
+  });
+
+  it("takes a bare date as that evening at the place", () => {
+    const { canvas, step } = createHarness();
+    const sky = createSky(canvas, { quality: "low", intro: false, tonight: true, date: "2026-12-14" });
+    step();
+    // The Moon at ten on the 14th at Paranal is 30% lit; on the 13th it was 21%.
+    expect(sky.notes[0]).toMatch(/30% lit/);
+    sky.dispose();
+  });
+
+  it("keeps a zoomed view's tilt when the screen changes size", () => {
+    const { canvas, size, handlers, step } = createHarness();
+    const sky = createSky(canvas, { quality: "low", intro: false });
+    step();
+    handlers.wheel({ deltaY: -600, deltaMode: 0, preventDefault: () => {} });
+    for (let index = 0; index < 100; index += 1) step();
+    const tilt = sky.camera.altitude;
+    size.height = 700;
+    step();
+    expect(sky.camera.altitude).toBeCloseTo(tilt, 6);
+    sky.dispose();
+  });
+
+  it("notices that the date has moved on while it slept", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-14T21:00:00Z"));
+    const { canvas, step } = createHarness();
+    const composed = createSky(canvas, { quality: "low", intro: false });
+    step();
+    expect(composed.notes).toContain("Geminid meteor shower");
+
+    vi.setSystemTime(new Date("2026-12-27T21:00:00Z"));
+    step();
+    expect(composed.notes).toEqual([]);
+    composed.dispose();
+
+    const other = createHarness();
+    const tonight = createSky(other.canvas, { quality: "low", intro: false, tonight: true, timeScale: 0 });
+    other.step();
+    expect(tonight.notes[0]).toMatch(/87% lit|78% lit/);
+    const before = tonight.notes[0];
+
+    vi.setSystemTime(new Date("2027-01-07T21:00:00Z"));
+    for (let index = 0; index < 100; index += 1) other.step();
+    expect(tonight.notes[0]).not.toBe(before);
+    expect(tonight.notes[0]).toMatch(/New moon/);
+    tonight.dispose();
+    vi.useRealTimers();
+  });
+
+  it("recomposes for a place chosen while dawn is fading", () => {
+    const options = { quality: "low", intro: false, tonight: true, date: "2026-12-26" };
+    const fresh = createHarness();
+    const expected = createSky(fresh.canvas, { ...options, place: "lapland" });
+    const azimuth = expected.camera.azimuth;
+    expected.dispose();
+
+    const { canvas, step } = createHarness();
+    const sky = createSky(canvas, { ...options, timeScale: 1e6 });
+    step();
+    step();
+    step(); // past eight hours: the dawn fade has begun
+    sky.setTimeScale(0);
+    sky.setPlace("lapland");
+    for (let index = 0; index < 100; index += 1) step();
+    expect(sky.placeKey).toBe("lapland");
+    expect(sky.camera.azimuth).toBeCloseTo(azimuth, 6);
+    sky.dispose();
+  });
+
+  it("turns back to Orion on reset", () => {
+    const { canvas, handlers, step } = createHarness();
+    const sky = createSky(canvas, { quality: "low", intro: false, tonight: true, date: "2026-12-26", timeScale: 0 });
+    step();
+    const facing = sky.camera.azimuth;
+    handlers.pointerdown({ pointerId: 1, clientX: 100, clientY: 100, button: 0 });
+    handlers.pointermove({ pointerId: 1, clientX: 500, clientY: 100 });
+    handlers.pointerup({ pointerId: 1 });
+    sky.resetView();
+    for (let index = 0; index < 600; index += 1) step();
+    expect(sky.camera.azimuth).toBeCloseTo(facing, 0);
     sky.dispose();
   });
 });

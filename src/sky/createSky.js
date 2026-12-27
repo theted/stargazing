@@ -743,7 +743,7 @@ export const createSky = (canvas, options = {}) => {
     },
     resetView: () => {
       state.framed = true;
-      glideCamera(camera, frameView(place.view));
+      glideCamera(camera, frameView(faceTonight(place.view)));
     },
     // Launches a meteor now, optionally through a point given in CSS pixels;
     // `fireball: true` forces a bright one.
