@@ -5,7 +5,7 @@ import { QUALITY_TIERS, RENDER_TUNING, SKY_DEFAULTS } from "./config.js";
 import { getPlace } from "./places.js";
 import { SIDEREAL_RATE, airmass, equatorialToHorizontalMatrix, horizontalToAltAz, localSiderealTime, raDecToVector } from "./astro.js";
 import { createCamera, dragCamera, glideCamera, releaseCamera, setCameraView, updateCamera, zoomCamera } from "./camera.js";
-import { DEG, clamp, mat3, mat3Multiply, mat3Row, mat3TransformVec3, mat3Transpose, normalize3, slerp3, smoothstep } from "./math.js";
+import { DEG, clamp, dot3, mat3, mat3Multiply, mat3Row, mat3TransformVec3, mat3Transpose, normalize3, slerp3, smoothstep } from "./math.js";
 import { altitudeForHorizon, createViewport, horizontalToViewMatrix, projectDirection, unprojectPoint } from "./projection.js";
 import { STAR_STRIDE, createBrightStarData, generateBandStars } from "./stars.js";
 import {
@@ -20,6 +20,7 @@ import {
 import { activeShower, meteorMix } from "./showers.js";
 import { describeMoon, moonState } from "./moon.js";
 import { NIGHT_HOURS, eveningOf } from "./tonight.js";
+import { HEXAGON, hexagonGlow, hexagonInSeason } from "./hexagon.js";
 import { createPlaceUniforms } from "./render/placeUniforms.js";
 import { MAX_DYNAMIC_STARS, createRenderer } from "./render/renderer.js";
 
@@ -351,6 +352,14 @@ export const createSky = (canvas, options = {}) => {
       ),
   });
 
+  // How strongly the Winter Hexagon shows: in season, all six stars up, and only now
+  // and then. With reduced motion it simply stays, very faint.
+  const hexagonStrength = () => {
+    if (!settings.layers.hexagon || !hexagonInSeason(calendarDate()) || state.trailAngle > 1e-4) return 0;
+    if (HEXAGON.some((corner) => dot3(corner, frame.zenith) < 0.01)) return 0;
+    return reducedMotion ? 0.5 : hexagonGlow(state.time);
+  };
+
   // ─── Frame state ──────────────────────────────────────────────────────────
 
   const prepareFrame = () => {
@@ -395,6 +404,7 @@ export const createSky = (canvas, options = {}) => {
     frame.referenceMagnitude -= 0.8 * moonlight;
     frame.milkyWayGain = tuning.milkyWayGain * (1 - 0.7 * moonlight);
     frame.moonlight = moonlight;
+    frame.hexagon = hexagonStrength() * intro * (1 - 0.5 * moonlight);
     frame.auroraStrength = settings.layers.aurora ? place.atmosphere.aurora * intro : 0;
     frame.auroraTime = state.auroraTime;
     // Snow and sand pick up the sky's light; an aurora tints the ground green.
@@ -664,6 +674,9 @@ export const createSky = (canvas, options = {}) => {
     get localSiderealTime() {
       return state.lst;
     },
+    get hexagonSeason() {
+      return hexagonInSeason(calendarDate());
+    },
     // Lines for the caption about what is special in this sky right now.
     get notes() {
       const radiant = radiantNow();
@@ -672,6 +685,7 @@ export const createSky = (canvas, options = {}) => {
         lines.push(`Tonight from ten o'clock. ${describeMoon(state.moon)}`);
       }
       if (settings.layers.meteors && radiant && radiant[2] > 0.05) lines.push(`${shower.name} meteor shower`);
+      if (frame.hexagon > 0.3) lines.push("The Winter Hexagon");
       return lines;
     },
     get placeKey() {

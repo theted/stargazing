@@ -12,6 +12,7 @@
     "aurora": true,
     "meteors": true,
     "satellites": true,
-    "twinkle": true
+    "twinkle": true,
+    "hexagon": false
   }
 }

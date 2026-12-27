@@ -312,6 +312,7 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, trailSeg
     if (frame.layers.milkyWay) drawDust(frame);
     drawTrails(frame);
     drawMeteors(frame);
+    extras.drawHexagon(frame);
     drawStars(frame);
     extras.drawMoon(frame);
     gl.disable(gl.BLEND);

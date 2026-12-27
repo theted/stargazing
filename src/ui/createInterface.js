@@ -17,6 +17,7 @@ const LAYERS = [
   { key: "meteors", label: "Meteors" },
   { key: "satellites", label: "Satellites" },
   { key: "twinkle", label: "Twinkle" },
+  { key: "hexagon", label: "Winter Hexagon" },
 ];
 
 const element = (tag, { className, text, attributes = {} } = {}, children = []) => {
@@ -154,7 +155,8 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
   const syncLayers = () => {
     layerButtons.forEach(({ key, button }) => {
       button.setAttribute("aria-pressed", String(Boolean(settings.layers[key])));
-      button.hidden = key === "aurora" && !(sky.place.atmosphere.aurora > 0);
+      button.hidden =
+        (key === "aurora" && !(sky.place.atmosphere.aurora > 0)) || (key === "hexagon" && !sky.hexagonSeason);
     });
   };
 

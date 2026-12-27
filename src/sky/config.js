@@ -22,6 +22,7 @@ export const SKY_DEFAULTS = {
     meteors: true,
     satellites: true,
     twinkle: true,
+    hexagon: true,
   },
 };
 
