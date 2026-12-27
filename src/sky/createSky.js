@@ -129,8 +129,11 @@ export const createSky = (canvas, options = {}) => {
   let placeUniforms = createPlaceUniforms(place);
   // The sky's calendar is the viewer's, unless `date` pins another one.
   const calendarDate = () => {
-    const pinned = settings.date ? new Date(settings.date) : null;
-    return pinned && !Number.isNaN(pinned.getTime()) ? pinned : new Date();
+    // A bare YYYY-MM-DD means that calendar evening where you stand, not UTC midnight.
+    const bare = /^\d{4}-\d{2}-\d{2}$/.test(settings.date ?? "");
+    const pinned = settings.date ? new Date(bare ? `${settings.date}T18:00:00Z` : settings.date) : null;
+    if (!pinned || Number.isNaN(pinned.getTime())) return new Date();
+    return bare ? new Date(pinned.getTime() - (place.longitude / 15) * 3600000) : pinned;
   };
   let shower = activeShower(calendarDate());
   // The radiant in the horizontal frame now, or null outside any shower.

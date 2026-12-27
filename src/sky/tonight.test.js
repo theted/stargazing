@@ -11,6 +11,10 @@ describe("tonight", () => {
     expect(iso(eveningOf(new Date("2026-12-27T20:00:00Z"), -70.404))).toBe("2026-12-28T02:41");
   });
 
+  it("means the coming evening once the night is over", () => {
+    expect(iso(eveningOf(new Date("2026-12-28T09:00:00Z"), 0))).toBe("2026-12-28T22:00");
+  });
+
   it("keeps the small hours with the evening before", () => {
     expect(iso(eveningOf(new Date("2026-12-28T03:00:00Z"), 0))).toBe("2026-12-27T22:00");
   });
