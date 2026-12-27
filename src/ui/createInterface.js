@@ -4,6 +4,7 @@
 
 import { PLACES, PLACE_KEYS } from "../sky/places.js";
 import { formatSexagesimal } from "../sky/astro.js";
+import { ownsKey } from "./keys.js";
 import { EXPOSURES, formatTimeScale, sliderToTimeScale, timeScaleToSlider } from "./preferences.js";
 
 const IDLE_SECONDS = 3.5;
@@ -16,6 +17,7 @@ const LAYERS = [
   { key: "meteors", label: "Meteors" },
   { key: "satellites", label: "Satellites" },
   { key: "twinkle", label: "Twinkle" },
+  { key: "hexagon", label: "Winter Hexagon" },
 ];
 
 const element = (tag, { className, text, attributes = {} } = {}, children = []) => {
@@ -57,11 +59,13 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
 
   // ─── Caption ──────────────────────────────────────────────────────────────
   const captionName = element("p", { className: "caption-name" });
+  const captionNote = element("p", { className: "caption-note" });
   const captionRegion = element("span");
   const captionCoordinates = element("span");
   const captionClock = element("span", { className: "caption-clock" });
   const caption = element("figure", { className: "caption", attributes: { "aria-live": "off" } }, [
     captionName,
+    captionNote,
     element("p", { className: "caption-meta" }, [captionRegion, captionCoordinates, captionClock]),
   ]);
 
@@ -74,6 +78,9 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
       captionCoordinates.textContent = `${formatLatitude(captionPlace.latitude)}  ${formatLongitude(captionPlace.longitude)}`;
     }
     captionClock.textContent = formatSiderealTime(sky.localSiderealTime);
+    const notes = sky.notes.join(". ");
+    if (captionNote.textContent !== notes) captionNote.textContent = notes;
+    captionNote.hidden = !notes;
   };
 
   // ─── Panel ────────────────────────────────────────────────────────────────
@@ -93,6 +100,21 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
       onChange();
     }
   );
+
+  const night = createSegmented(
+    "Night",
+    [
+      { value: false, text: "Composed" },
+      { value: true, text: "Tonight" },
+    ],
+    settings.tonight,
+    (tonight) => setTonight(tonight)
+  );
+  const setTonight = (tonight) => {
+    sky.setTonight(tonight);
+    night.sync(tonight);
+    onChange();
+  };
 
   const speedValue = element("output", { className: "panel-value" });
   const speed = element("input", {
@@ -133,7 +155,8 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
   const syncLayers = () => {
     layerButtons.forEach(({ key, button }) => {
       button.setAttribute("aria-pressed", String(Boolean(settings.layers[key])));
-      button.hidden = key === "aurora" && !(sky.place.atmosphere.aurora > 0);
+      button.hidden =
+        (key === "aurora" && !(sky.place.atmosphere.aurora > 0)) || (key === "hexagon" && !sky.hexagonSeason);
     });
   };
 
@@ -150,6 +173,7 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
 
   const panel = element("section", { className: "panel", attributes: { id: "sky-panel", "aria-label": "Sky settings" } }, [
     group("Place", places.group),
+    group("Night", night.group),
     group("Time", speed, speedValue),
     group("Exposure", exposure.group),
     group("Layers", element("div", { className: "chips" }, layerButtons.map(({ button }) => button))),
@@ -171,6 +195,7 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
     root.dataset.panel = open ? "open" : "closed";
     if (open) {
       places.sync(settings.place);
+      night.sync(settings.tonight);
       exposure.sync(settings.trails);
       syncSpeed();
       syncLayers();
@@ -188,7 +213,9 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
     root.dataset.idle = "false";
     window.clearTimeout(idleTimer);
     idleTimer = window.setTimeout(() => {
-      if (panel.hidden) root.dataset.idle = "true";
+      // Never fade a control away from under keyboard focus.
+      if (panel.hidden && !hud.querySelector(":focus-visible")) root.dataset.idle = "true";
+      else if (panel.hidden) wake();
     }, seconds * 1000);
   };
   const handleActivity = () => wake();
@@ -206,7 +233,9 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
   };
 
   const handleKey = (event) => {
-    if (event.target instanceof HTMLInputElement && event.target.type !== "range") return;
+    // Tabbing into a faded-out interface must bring it back.
+    if (event.key === "Tab") wake();
+    if (ownsKey(event.target, event.key)) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const key = event.key.toLowerCase();
     let handled = true;
@@ -221,6 +250,9 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
       syncSpeed();
     } else if (key === "t") {
       cycleExposure();
+    } else if (key === "n") {
+      sky.setTonight(!settings.tonight);
+      night.sync(settings.tonight);
     } else if (key === "h") {
       setVisible(root.dataset.hud === "hidden");
     } else if (key === "f") {

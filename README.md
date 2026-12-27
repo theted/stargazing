@@ -9,6 +9,8 @@ shadow, and in Lapland an aurora hangs its curtains over the spruce forest.
 
 ![Green aurora curtains over a spruce treeline at Abisko in Swedish Lapland](docs/screenshot-lapland.webp)
 
+![Orion inside the faintly traced Winter Hexagon, with a waning gibbous Moon rising over the Atacama, as seen with Tonight on 26 December](docs/screenshot-winter.webp)
+
 It runs in any browser with WebGL 2, with no runtime dependencies.
 
 ## Looking at it
@@ -21,16 +23,19 @@ npm run dev
 - **Drag** to look around (it coasts when you let go), **scroll** or **pinch** to zoom.
   Zooming in reveals fainter stars, as binoculars would.
 - **Double-click** the sky to make a wish: a meteor streaks through that spot.
+- **Tonight** (in the panel, or `N`) shows each place at ten o'clock this evening, with the
+  Moon where it really is, at its true phase.
 - The button in the corner opens a small panel: place, the speed of time, long-exposure
   trails, and the individual layers.
 - Keys: `Space` pause, `T` cycle exposure, `1` / `2` places, `R` reset view,
-  `M` meteor, `F` full screen, `H` hide everything.
+  `M` meteor, `N` tonight, `F` full screen, `H` hide everything.
 
 The interface fades away while you are just looking. Choices are remembered per browser.
 URL parameters override them, which is handy for sharing a view:
 
 ```
 ?place=lapland&speed=120&trails=60&az=350&alt=30&fov=90&lst=4.5&intro=0&ui=0
+?tonight=1&date=2027-01-03
 ```
 
 ## How it is made
@@ -59,13 +64,17 @@ been summed first, with no float render targets needed.
   light domes, and the background sky deepens toward the zenith.
 - **Places** are pure data in [`src/sky/places.js`](src/sky/places.js): latitude, a horizon
   composed like a photograph, layered ridges with valley mist, a volcano or a spruce
-  treeline, the shower radiant and whether there is an aurora.
+  treeline, and whether there is an aurora.
 - **Aurora** curtains are meandering sheets of light hanging from ~100 km. Every view ray
   is intersected with every sheet, rather than marched through a volume, which gives a
   green lower edge with a pink fringe, red tops, drifting rays and bright folds where a
   curtain is seen edge-on.
 - **Long exposure.** Trails are drawn analytically as ribbons along each star's circle around
   the pole, so they stay crisp while the camera moves. The Milky Way smears with them.
+- **The year.** Meteors follow the IMO shower calendar, streaming from the true radiant on
+  the nights a shower is active. On winter evenings the Winter Hexagon is now and then
+  traced in between its six stars. Tonight adds the Moon (drawn about three times its real
+  size so the phase can be seen), and moonlight washes out the faintest sky.
 - **Projection** is a blend between stereographic and rectilinear
   (`r = scale·tan(αθ)/2α`), so wide skies keep star patterns intact while the horizon
   only bends gently.
@@ -88,6 +97,7 @@ Twinkle, meteors and the aurora stay in real time. With
 | `src/sky/stars.js` | Catalogue decoding, field and dust star generation |
 | `src/sky/milkyway.js` | The galaxy's named features |
 | `src/sky/events.js` | Meteors and satellites |
+| `src/sky/showers.js`, `moon.js`, `tonight.js`, `hexagon.js` | The calendar: showers, the Moon, this evening, the Winter Hexagon |
 | `src/sky/camera.js` | Drag, inertia, zoom, glides |
 | `src/sky/render/` | WebGL resources, passes and shaders (`shaders/*.glsl`) |
 | `src/sky/data/bright-stars.js` | Generated catalogue (see below) |
@@ -111,9 +121,9 @@ gzipped, ~56 KB of it the star catalogue). It needs no CSS and no UI:
 ```
 
 Options are baked in from `embed-config.json`, using any key of `SKY_DEFAULTS`
-(`place`, `timeScale`, `trails`, `layers`, `quality`, `interactive`, `intro`). The sky is
+(`place`, `timeScale`, `trails`, `layers`, `quality`, `interactive`, `intro`, `tonight`). The sky is
 exposed as `window.sky`, with `setPlace`, `setTimeScale`, `setTrails`, `setLayer`,
-`resetView`, `triggerMeteor`, `getStats` and `dispose`. The same API is `window.sky` on
+`setTonight`, `resetView`, `triggerMeteor`, `getStats` and `dispose`. The same API is `window.sky` on
 the main page.
 
 ## Scripts

@@ -12,6 +12,8 @@ export const SKY_DEFAULTS = {
   quality: "auto",
   interactive: true,
   intro: true,
+  // The sky as it is at ten this evening, with the Moon, instead of a composed night.
+  tonight: false,
   layers: {
     milkyWay: true,
     landscape: true,
@@ -20,6 +22,7 @@ export const SKY_DEFAULTS = {
     meteors: true,
     satellites: true,
     twinkle: true,
+    hexagon: true,
   },
 };
 

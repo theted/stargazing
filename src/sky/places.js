@@ -41,7 +41,6 @@ export const PLACES = {
       ],
       aurora: 0,
     },
-    meteorRadiant: { ra: 6.6, dec: 22 },
   },
 
   lapland: {
@@ -72,7 +71,6 @@ export const PLACES = {
       lightDomes: [{ azimuth: 118, width: 14, strength: 0.35, color: [1, 0.66, 0.38] }],
       aurora: 1,
     },
-    meteorRadiant: { ra: 3.1, dec: 58 },
   },
 };
 

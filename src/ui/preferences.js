@@ -46,6 +46,7 @@ export const snapshotPreferences = (settings) => ({
   place: settings.place,
   timeScale: settings.timeScale,
   trails: settings.trails,
+  tonight: settings.tonight,
   layers: { ...settings.layers },
 });
 
@@ -70,6 +71,13 @@ export const readUrlOptions = (search) => {
     trails: numberOrUndefined(params.get("trails")),
     quality: params.get("quality") ?? undefined,
     debug: params.get("debug") ?? undefined,
+    date: params.get("date") ?? undefined,
+    // A linked sidereal time only means something in the composed night.
+    tonight: params.has("tonight")
+      ? params.get("tonight") !== "0"
+      : numberOrUndefined(params.get("lst")) !== undefined
+        ? false
+        : undefined,
     intro: params.get("intro") === "0" ? false : undefined,
     interface: params.get("ui") === "0" ? false : undefined,
     view: hasView ? { azimuth: azimuth ?? 0, altitude: altitude ?? 30, fov: fov ?? 100 } : undefined,
