@@ -4,6 +4,7 @@
 
 import { PLACES, PLACE_KEYS } from "../sky/places.js";
 import { formatSexagesimal } from "../sky/astro.js";
+import { ownsKey } from "./keys.js";
 import { EXPOSURES, formatTimeScale, sliderToTimeScale, timeScaleToSlider } from "./preferences.js";
 
 const IDLE_SECONDS = 3.5;
@@ -188,7 +189,9 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
     root.dataset.idle = "false";
     window.clearTimeout(idleTimer);
     idleTimer = window.setTimeout(() => {
-      if (panel.hidden) root.dataset.idle = "true";
+      // Never fade a control away from under keyboard focus.
+      if (panel.hidden && !hud.querySelector(":focus-visible")) root.dataset.idle = "true";
+      else if (panel.hidden) wake();
     }, seconds * 1000);
   };
   const handleActivity = () => wake();
@@ -206,7 +209,9 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
   };
 
   const handleKey = (event) => {
-    if (event.target instanceof HTMLInputElement && event.target.type !== "range") return;
+    // Tabbing into a faded-out interface must bring it back.
+    if (event.key === "Tab") wake();
+    if (ownsKey(event.target, event.key)) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const key = event.key.toLowerCase();
     let handled = true;
