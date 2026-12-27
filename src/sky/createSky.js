@@ -717,6 +717,8 @@ export const createSky = (canvas, options = {}) => {
     },
     // Switches site, fading through darkness unless `immediate`.
     setPlace: (key, { immediate = false } = {}) => {
+      // A choice made during the dawn fade gets its own framing.
+      state.keepView = false;
       if (immediate) {
         applyPlace(key);
       } else if (key !== settings.place || state.pendingPlace) {
@@ -732,6 +734,7 @@ export const createSky = (canvas, options = {}) => {
     // Switches between each place's composed night and tonight's real one.
     setTonight: (enabled, { immediate = false } = {}) => {
       settings.tonight = Boolean(enabled);
+      state.keepView = false;
       if (immediate) applyPlace(settings.place);
       else state.pendingPlace = state.pendingPlace ?? settings.place;
     },
