@@ -150,7 +150,7 @@ export const createBrightStarData = ({ colorSaturation = 1.4, seed = 7 } = {}) =
 // hold steady instead of twinkling. Brighter than `knee`, magnitudes are compressed by
 // `compression`, as a photograph's highlights roll off, so Venus dazzles without
 // turning into a moon.
-export const createPlanetData = (date, { colorSaturation = 1.4, knee = -1.5, compression = 0.3 } = {}) => {
+export const createPlanetData = (date, { colorSaturation = 1.4, knee = -1.5, compression = 0.15 } = {}) => {
   const planets = planetPositions(date);
   const data = new Float32Array(planets.length * STAR_STRIDE);
   planets.forEach(({ direction, magnitude, colorIndex }, index) => {
