@@ -117,4 +117,4 @@ export const PLACES = {
 
 export const PLACE_KEYS = Object.keys(PLACES);
 
-export const getPlace = (key) => PLACES[key] ?? PLACES[PLACE_KEYS[0]];
+export const getPlace = (key) => PLACES[PLACE_KEYS.includes(key) ? key : PLACE_KEYS[0]];

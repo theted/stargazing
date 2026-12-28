@@ -49,6 +49,7 @@ describe("places", () => {
 
   it("falls back to the first place for unknown keys", () => {
     expect(getPlace("nowhere")).toBe(PLACES[PLACE_KEYS[0]]);
+    expect(getPlace("constructor")).toBe(PLACES[PLACE_KEYS[0]]);
   });
 });
 

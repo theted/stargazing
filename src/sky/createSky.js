@@ -87,7 +87,7 @@ export const createSky = (canvas, options = {}) => {
   }
 
   const qualityName = settings.quality === "auto" ? detectQuality() : settings.quality;
-  const quality = QUALITY_TIERS[qualityName] ?? QUALITY_TIERS.medium;
+  const quality = Object.hasOwn(QUALITY_TIERS, qualityName) ? QUALITY_TIERS[qualityName] : QUALITY_TIERS.medium;
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
   const brightStars = createBrightStarData({ colorSaturation: RENDER_TUNING.starSaturation });
