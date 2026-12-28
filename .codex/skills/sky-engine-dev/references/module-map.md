@@ -9,8 +9,9 @@
    - star pass into an sRGB target with screen blending: dust stars (points), trails,
      meteors, catalogue and field stars, meteor heads and satellites;
    - aurora at half resolution when the place has one;
-   - composite (`sky.frag`): sky glow, baked Milky Way, stars, aurora, landscape,
-     vignette, dither.
+   - composite (`sky.frag`): sky glow, baked Milky Way, zodiacal light, twilight, stars,
+     aurora, landscape, water with the Moon's glade, vignette, dither.
+   - a place's skylines are baked once into a lookup texture (`ridges.frag`).
 4. `src/sky/render/milkyWayBaker.js` bakes the galaxy cube map in tiles at start-up and
    reads its light back asynchronously so `stars.js` can scatter faint stars along it.
 

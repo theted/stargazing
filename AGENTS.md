@@ -25,7 +25,12 @@ Repository guidance for coding agents working on the stargazing sky.
 - `src/sky/places.js` holds observing sites as data; `src/sky/milkyway.js` the galaxy's
   named features.
 - `src/sky/showers.js`, `moon.js`, `tonight.js` and `hexagon.js` hold what depends on the
-  date; they stay pure and take the date as an argument. `?date=YYYY-MM-DD` pins it.
+  date; they stay pure and take the date as an argument.
+- `src/sky/night.js` is the only place that decides which moment is shown (a place's `date`,
+  `?date=`, `?lst=`, Tonight) and when a night ends. The runtime keeps one clock,
+  `state.skyTime`; sidereal time, planets, Moon, Sun and showers follow from it. Never give
+  a feature a date of its own.
+- `src/sky/twilight.js` holds the look of the sky for each altitude of the Sun, as data.
 - `src/sky/astro.js` (frames, sidereal time, colour) and `src/sky/projection.js` (camera
   projection) stay pure and mirror the GLSL in `render/shaders/common.glsl`.
 - `src/sky/ephemeris.js` gives the Sun and planets for a place's `date`; it stays pure.
@@ -40,13 +45,15 @@ Repository guidance for coding agents working on the stargazing sky.
   meteors, dust stars) is written already tone mapped into an sRGB target with
   `ONE, ONE_MINUS_SRC_COLOR` blending, which is exactly equivalent to summing first.
   Keep new point-like layers in that pass, and diffuse light in the composite (`sky.frag`).
-- Celestial things (including planets and the zodiacal light) are positioned in the
-  equatorial frame and rotate with the sky;
+- Celestial things (including planets and the zodiacal light) are positioned in the J2000
+  equatorial frame and rotate with the sky; precession is folded into the matrices;
   atmospheric things (meteors, satellites, aurora, airglow) live in the horizontal frame.
 - The landscape is drawn last in the composite, so it occludes everything above. Water
   sits between ridge layers and mirrors the composite's inputs (diffuse sky, aurora and
   the mipmapped star buffer) along reflected rays, so anything drawn into the star
-  buffer is reflected for free.
+  buffer is reflected for free. The Moon's glade is the exception: it is added analytically.
+- `uExposure` carries the eye's adaptation to twilight, so all light of the night must be
+  multiplied by it; twilight and sunlight are display-linear already and only fade with `uFade`.
 
 ## Performance Constraints
 
