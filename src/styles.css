@@ -4,7 +4,6 @@
   --ink: rgba(234, 238, 247, 0.9);
   --ink-soft: rgba(206, 214, 232, 0.74);
   --ink-faint: rgba(206, 214, 232, 0.58);
-  --glass: rgba(8, 11, 20, 0.58);
   --glass-edge: rgba(255, 255, 255, 0.09);
   --accent: rgba(178, 216, 255, 0.95);
   --gutter: clamp(18px, 3.6vw, 44px);
