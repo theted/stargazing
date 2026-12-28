@@ -39,7 +39,12 @@ body[data-idle="true"] .sky {
   cursor: none;
 }
 
-/* The text is made for the dark: under a light sky it gets some of its own. */
+/* The text is made for the dark: under a light sky it gets some of its own, and brightens. */
+.hud {
+  --ink-soft: rgba(206, 214, 232, calc(0.74 + 0.2 * var(--daylight, 0)));
+  --ink-faint: rgba(206, 214, 232, calc(0.58 + 0.32 * var(--daylight, 0)));
+}
+
 .hud::before {
   content: "";
   position: absolute;
@@ -50,8 +55,8 @@ body[data-idle="true"] .sky {
   background: radial-gradient(
     100% 100% at 0% 100%,
     rgba(3, 5, 10, 0.78) 25%,
-    rgba(3, 5, 10, 0.52) 52%,
-    rgba(3, 5, 10, 0.16) 80%,
+    rgba(3, 5, 10, 0.64) 58%,
+    rgba(3, 5, 10, 0.2) 84%,
     rgba(3, 5, 10, 0) 100%
   );
   opacity: var(--daylight, 0);
