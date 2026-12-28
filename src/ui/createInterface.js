@@ -1,9 +1,10 @@
 // The quiet layer of interface over the sky: a museum-label caption (place, coordinates,
-// sidereal time) and a small panel behind a single button. Everything fades away while
-// the viewer is just looking.
+// the night, sidereal time) and a small panel behind a single button. Everything fades
+// away while the viewer is just looking.
 
 import { PLACES, PLACE_KEYS } from "../sky/places.js";
 import { formatSexagesimal } from "../sky/astro.js";
+import { solarOffset } from "../sky/night.js";
 import { ownsKey } from "./keys.js";
 import { EXPOSURES, formatTimeScale, sliderToTimeScale, timeScaleToSlider } from "./preferences.js";
 
@@ -16,6 +17,8 @@ const LAYERS = [
   { key: "aurora", label: "Aurora" },
   { key: "meteors", label: "Meteors" },
   { key: "satellites", label: "Satellites" },
+  { key: "planets", label: "Planets" },
+  { key: "zodiacalLight", label: "Zodiacal light" },
   { key: "twinkle", label: "Twinkle" },
   { key: "hexagon", label: "Winter Hexagon" },
 ];
@@ -31,6 +34,14 @@ const element = (tag, { className, text, attributes = {} } = {}, children = []) 
 
 const formatLatitude = (degrees) => `${formatSexagesimal(Math.abs(degrees))} ${degrees < 0 ? "S" : "N"}`;
 const formatLongitude = (degrees) => `${formatSexagesimal(Math.abs(degrees))} ${degrees < 0 ? "W" : "E"}`;
+// The date on the place's own clock (local mean solar time).
+const formatNight = (date, longitude) =>
+  new Date(date.getTime() + solarOffset(longitude)).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 const formatSiderealTime = (radians) => `LST ${formatSexagesimal((radians / (Math.PI * 2)) * 24, { hours: true })}`;
 
 const SETTINGS_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l1.6 6.3 6.4 1.7-6.4 1.7L12 18.5l-1.6-6.3L4 10.5l6.4-1.7z" fill="currentColor"/><circle cx="19" cy="19" r="1.3" fill="currentColor"/><circle cx="5" cy="19.5" r="0.9" fill="currentColor"/></svg>`;
@@ -62,11 +73,12 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
   const captionNote = element("p", { className: "caption-note" });
   const captionRegion = element("span");
   const captionCoordinates = element("span");
+  const captionNight = element("span");
   const captionClock = element("span", { className: "caption-clock" });
   const caption = element("figure", { className: "caption", attributes: { "aria-live": "off" } }, [
     captionName,
     captionNote,
-    element("p", { className: "caption-meta" }, [captionRegion, captionCoordinates, captionClock]),
+    element("p", { className: "caption-meta" }, [captionRegion, captionCoordinates, captionNight, captionClock]),
   ]);
 
   let captionPlace = null;
@@ -77,10 +89,12 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
       captionRegion.textContent = captionPlace.region;
       captionCoordinates.textContent = `${formatLatitude(captionPlace.latitude)}  ${formatLongitude(captionPlace.longitude)}`;
     }
+    captionNight.textContent = formatNight(sky.date, captionPlace.longitude);
     captionClock.textContent = formatSiderealTime(sky.localSiderealTime);
     const notes = sky.notes.join(". ");
     if (captionNote.textContent !== notes) captionNote.textContent = notes;
     captionNote.hidden = !notes;
+    hud.style.setProperty("--daylight", sky.daylight.toFixed(2));
   };
 
   // ─── Panel ────────────────────────────────────────────────────────────────

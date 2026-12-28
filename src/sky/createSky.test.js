@@ -107,10 +107,91 @@ describe("the sky runtime", () => {
     expect(sky.camera.azimuth).toBeLessThan(90);
     expect(calls.some(([name, args]) => name === "drawArrays" && args[2] === 4)).toBe(true);
 
+    // The composed night follows the same date: 03:08 on the 26th, five hours on.
     sky.setTonight(false, { immediate: true });
     step();
+    expect(sky.date.toISOString().slice(0, 13)).toBe("2026-12-26T07");
+    expect((sky.localSiderealTime * 12) / Math.PI).toBeCloseTo(9.46, 1);
+    expect(sky.notes.join()).not.toMatch(/Tonight/);
+    sky.dispose();
+  });
+
+  it("opens each place on its own night", () => {
+    const { canvas, step } = createHarness();
+    const sky = createSky(canvas, { quality: "low", intro: false });
+    step();
+    expect(sky.date.toISOString().slice(0, 16)).toBe("2027-03-08T07:50");
     expect((sky.localSiderealTime * 12) / Math.PI).toBeCloseTo(14.2, 1);
-    expect(sky.notes).toEqual([]);
+    sky.setPlace("lapland", { immediate: true });
+    step();
+    expect(sky.date.toISOString().slice(0, 10)).toBe("2026-12-09");
+    // The Geminids are at work that night, whatever the date is where the viewer sits.
+    expect(sky.notes).toContain("Geminid meteor shower");
+    sky.dispose();
+  });
+
+  it("runs a place's own night from dusk to dawn, over and over", () => {
+    const { canvas, step } = createHarness();
+    const sky = createSky(canvas, { quality: "low", intro: false, timeScale: 30000 });
+    const camera = { ...sky.camera };
+    const seen = [];
+    for (let index = 0; index < 700; index += 1) {
+      step();
+      seen.push(sky.date.getTime());
+    }
+    const dawn = Date.parse("2027-03-08T10:05:00Z");
+    const dusk = Date.parse("2027-03-07T23:10:00Z");
+    // Opened at 07:50, faded out in civil dawn, began again in the dusk before.
+    expect(Math.abs(Math.max(...seen) - dawn)).toBeLessThan(20 * 60000);
+    expect(Math.abs(Math.min(...seen) - dusk)).toBeLessThan(20 * 60000);
+    expect(sky.camera.azimuth).toBe(camera.azimuth);
+    sky.dispose();
+  });
+
+  it("says what is worth looking for", () => {
+    const { canvas, step } = createHarness();
+    const options = { quality: "low", intro: false, tonight: true, place: "lapland", timeScale: 0 };
+    const winter = createSky(canvas, { ...options, date: "2026-12-26" });
+    step();
+    // JPL Horizons has Jupiter, Mars and Saturn up over Abisko, and no Venus.
+    expect(winter.notes).toContain("Jupiter, Mars and Saturn are up");
+    expect(winter.notes).toContain("A halo of ice around the Moon");
+    winter.setLayer("planets", false);
+    expect(winter.notes.join()).not.toMatch(/Jupiter/);
+    winter.dispose();
+
+    // The same Moon in the desert has no ice to shine through.
+    const other = createHarness();
+    const desert = createSky(other.canvas, { ...options, place: "atacama", date: "2026-12-24" });
+    other.step();
+    expect(desert.notes.join()).not.toMatch(/halo/);
+    desert.dispose();
+  });
+
+  it("knows when the Sun does not set", () => {
+    const { canvas, step } = createHarness();
+    const options = { quality: "low", intro: false, tonight: true, place: "lapland", timeScale: 0 };
+    const summer = createSky(canvas, { ...options, date: "2026-06-21" });
+    step();
+    step();
+    expect(summer.notes).toContain("The Sun does not set tonight");
+    // The place's own view, toward the Sun, not Orion or the Moon.
+    expect(summer.camera.azimuth).toBe(summer.place.view.azimuth);
+    summer.dispose();
+
+    const other = createHarness();
+    const winter = createSky(other.canvas, { ...options, date: "2026-12-21" });
+    other.step();
+    other.step();
+    expect(winter.notes.join()).not.toMatch(/Sun/);
+    winter.dispose();
+  });
+
+  it("honours a linked sidereal time", () => {
+    const { canvas, step } = createHarness();
+    const sky = createSky(canvas, { quality: "low", intro: false, lst: 4.5, timeScale: 0 });
+    step();
+    expect((sky.localSiderealTime * 12) / Math.PI).toBeCloseTo(4.5, 3);
     sky.dispose();
   });
 
@@ -138,17 +219,7 @@ describe("the sky runtime", () => {
 
   it("notices that the date has moved on while it slept", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-12-14T21:00:00Z"));
-    const { canvas, step } = createHarness();
-    const composed = createSky(canvas, { quality: "low", intro: false, place: "lapland" });
-    step();
-    expect(composed.notes).toContain("Geminid meteor shower");
-
     vi.setSystemTime(new Date("2026-12-27T21:00:00Z"));
-    step();
-    expect(composed.notes).toEqual([]);
-    composed.dispose();
-
     const other = createHarness();
     const tonight = createSky(other.canvas, { quality: "low", intro: false, tonight: true, timeScale: 0 });
     other.step();

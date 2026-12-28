@@ -2,10 +2,10 @@
 // series (good to about 0.3°), precessed to J2000 to sit among the catalogue stars and
 // seen from the observer's place on Earth rather than its centre.
 
-import { DEG, clamp, dot3, normalize3 } from "./math.js";
+import { DEG, clamp, cross3, dot3, normalize3 } from "./math.js";
 import { julianDate, raDecToVector } from "./astro.js";
+import { ECLIPTIC_POLE, eclipticToEquatorial, sunDirection } from "./ephemeris.js";
 
-const OBLIQUITY = 23.4393 * DEG;
 // General precession in ecliptic longitude, degrees per Julian century.
 const PRECESSION = 1.397;
 
@@ -32,33 +32,19 @@ export const moonEcliptic = (date) => {
   };
 };
 
-export const sunLongitude = (date) => {
-  const t = centuries(date);
-  const anomaly = 357.528 + 35999.05 * t;
-  return 280.46 + 36000.771 * t + 1.915 * sin(anomaly) + 0.02 * sin(2 * anomaly);
-};
-
-const eclipticToEquatorial = (longitude, latitude) => {
-  const [x, y, z] = raDecToVector(longitude * DEG, latitude * DEG);
-  const c = Math.cos(OBLIQUITY);
-  const s = Math.sin(OBLIQUITY);
-  return [x, y * c - z * s, y * s + z * c];
-};
-
-// `lst` and `latitude` (radians) place the observer; omit them for the geocentric view.
-export const moonState = (date, { lst, latitude } = {}) => {
+// `zenith` (J2000) places the observer; omit it for the view from the Earth's centre.
+export const moonState = (date, zenith) => {
   const t = centuries(date);
   const moon = moonEcliptic(date);
-  const shift = -PRECESSION * t;
-  let direction = eclipticToEquatorial(moon.longitude + shift, moon.latitude);
-  const sun = eclipticToEquatorial(sunLongitude(date) + shift, 0);
+  let direction = eclipticToEquatorial(raDecToVector((moon.longitude - PRECESSION * t) * DEG, moon.latitude * DEG));
+  const sun = sunDirection(date);
   const cosElongation = clamp(dot3(direction, sun), -1, 1);
-  const age = (((moon.longitude - sunLongitude(date)) % 360) + 360) % 360;
+  // The Moon waxes while it is east of the Sun along the ecliptic.
+  const waxing = dot3(cross3(sun, direction), ECLIPTIC_POLE) > 0;
 
-  if (lst !== undefined) {
+  if (zenith) {
     const distance = 1 / sin(moon.parallax); // Earth radii
-    const observer = raDecToVector(lst, latitude);
-    direction = normalize3(direction.map((value, index) => value * distance - observer[index]));
+    direction = normalize3(direction.map((value, index) => value * distance - zenith[index]));
   }
 
   return {
@@ -66,7 +52,7 @@ export const moonState = (date, { lst, latitude } = {}) => {
     sun,
     // Illuminated fraction of the disc, 0 (new) to 1 (full).
     illumination: (1 - cosElongation) / 2,
-    waxing: age < 180,
+    waxing,
   };
 };
 

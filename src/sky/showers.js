@@ -13,6 +13,7 @@ export const SHOWERS = [
   { name: "Eta Aquariids", month: 5, day: 6, before: 17, after: 22, ra: 338, dec: -1, zhr: 50, falloff: 0.08 },
   { name: "Southern Delta Aquariids", month: 7, day: 30, before: 18, after: 24, ra: 340, dec: -16, zhr: 25, falloff: 0.09 },
   { name: "Perseids", month: 8, day: 12, before: 26, after: 12, ra: 48, dec: 58, zhr: 100, falloff: 0.2 },
+  { name: "Draconids", month: 10, day: 8, before: 2, after: 2, ra: 262, dec: 54, zhr: 5, falloff: 0.2 },
   { name: "Orionids", month: 10, day: 21, before: 19, after: 17, ra: 95, dec: 16, zhr: 20, falloff: 0.12 },
   { name: "Leonids", month: 11, day: 17, before: 11, after: 13, ra: 152, dec: 22, zhr: 15, falloff: 0.39 },
   { name: "Geminids", month: 12, day: 14, before: 10, after: 6, ra: 112, dec: 33, zhr: 150, falloff: 0.3 },

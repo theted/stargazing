@@ -16,6 +16,7 @@ layout(location = 3) in vec3 aColor;
 
 uniform mat3 uEquatorialToView;
 uniform vec3 uZenith;
+uniform vec3 uPole;
 uniform vec2 uResolution;
 uniform vec2 uCenter;
 uniform float uScale;
@@ -35,18 +36,12 @@ flat out float vValid;
 
 const float THRESHOLD = 1.0 / 1500.0;
 
-vec3 rotateAboutPole(vec3 direction, float angle) {
-  float c = cos(angle);
-  float s = sin(angle);
-  return vec3(c * direction.x - s * direction.y, s * direction.x + c * direction.y, direction.z);
-}
-
 void main() {
   float segmentStep = 1.0 / uSegments;
   float u = aStrip.x * segmentStep;
-  vec3 here = rotateAboutPole(aDirection, uTrailAngle * u);
-  vec3 headward = rotateAboutPole(aDirection, uTrailAngle * max(u - segmentStep, 0.0));
-  vec3 tailward = rotateAboutPole(aDirection, uTrailAngle * min(u + segmentStep, 1.0));
+  vec3 here = rotateAbout(uPole, aDirection, uTrailAngle * u);
+  vec3 headward = rotateAbout(uPole, aDirection, uTrailAngle * max(u - segmentStep, 0.0));
+  vec3 tailward = rotateAbout(uPole, aDirection, uTrailAngle * min(u + segmentStep, 1.0));
 
   bool visibleHere;
   bool visibleHeadward;

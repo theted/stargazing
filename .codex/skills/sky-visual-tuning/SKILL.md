@@ -16,7 +16,7 @@ Use this skill for aesthetic changes.
 
 ## Tune In This Order
 
-1. Place framing: `view.azimuth`, `view.horizon`, `view.fov`, `startLst` in `places.js`.
+1. Place framing: `view.azimuth`, `view.horizon`, `view.fov`, `date` in `places.js` (the date sets the starting sidereal time, planets and Sun).
 2. Exposure and stars: `referenceMagnitude`, `psfSigma`, skirt and glow ratios and knees,
    `starSaturation` in `RENDER_TUNING`.
 3. Milky Way: `milkyWayGain`, `fieldBoost`, `dustBoost`, then the bake shader and features.

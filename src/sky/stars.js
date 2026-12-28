@@ -1,11 +1,13 @@
-// Star generation: the real naked-eye sky from the Yale Bright Star Catalogue, plus a
-// procedural field of fainter stars that thickens toward the galactic plane.
+// Star generation: the real naked-eye sky from the Yale Bright Star Catalogue, the
+// planets on a place's night, plus a procedural field of fainter stars that thickens
+// toward the galactic plane.
 //
 // Both sets share one GPU layout, 8 floats per star:
 //   direction.xyz (equatorial unit vector), magnitude, colour.rgb (linear), seed
 
 import { BRIGHT_STARS_BASE64 } from "./data/bright-stars.js";
 import { bvToLinearRgb, galacticToVector } from "./astro.js";
+import { planetPositions } from "./ephemeris.js";
 import { DEG, TAU, clamp, createRandom, normalize3, randomGaussian } from "./math.js";
 
 export const STAR_STRIDE = 8;
@@ -142,6 +144,20 @@ export const createBrightStarData = ({ colorSaturation = 1.4, seed = 7 } = {}) =
   });
 
   return { data, count: stars.length };
+};
+
+// The five naked-eye planets on `date`, in the star layout. They are drawn like stars but
+// hold steady instead of twinkling. Brighter than `knee`, magnitudes are compressed by
+// `compression`, as a photograph's highlights roll off, so Venus dazzles without
+// turning into a moon.
+export const createPlanetData = (date, { colorSaturation = 1.4, knee = -1.5, compression = 0.15 } = {}) => {
+  const planets = planetPositions(date);
+  const data = new Float32Array(planets.length * STAR_STRIDE);
+  planets.forEach(({ direction, magnitude, colorIndex }, index) => {
+    const shown = magnitude < knee ? knee + (magnitude - knee) * compression : magnitude;
+    writeStar(data, index, direction, shown, bvToLinearRgb(colorIndex, colorSaturation), index / planets.length);
+  });
+  return { data, count: planets.length };
 };
 
 // Faintest magnitude reached when `count` field stars follow the real sky's counts.

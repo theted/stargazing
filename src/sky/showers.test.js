@@ -23,6 +23,12 @@ describe("meteor showers", () => {
     for (const day of ["21", "22", "23"]) expect(on(`2026-08-${day}`).name).toBe("Perseids");
   });
 
+  it("give the Dragon its few nights among the first Orionids", () => {
+    expect(on("2026-10-05").name).toBe("Orionids");
+    expect(on("2026-10-10").name).toBe("Draconids");
+    expect(on("2026-10-12").name).toBe("Orionids");
+  });
+
   it("have unit radiants", () => {
     SHOWERS.forEach(({ radiant }) => expect(Math.hypot(...radiant)).toBeCloseTo(1, 10));
   });

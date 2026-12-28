@@ -114,10 +114,19 @@ void main() {
     float height = r * tanAlt + r * r / (2.0 * EARTH_RADIUS);
 
     // How obliquely the ray meets the sheet: grazing views pass through more light.
-    float slope = (meander(x + 2.0, k, t) - meander(x - 2.0, k, t)) / 4.0;
+    float behind = meander(x - 2.0, k, t);
+    float ahead = meander(x + 2.0, k, t);
+    float slope = (ahead - behind) / 4.0;
     vec2 tangent = normalize(vec2(1.0, slope));
     float incidence = abs(direction.x * tangent.y - direction.y * tangent.x);
     float path = 1.0 / max(incidence, 0.14);
+
+    // A fold ends where the ray only just touches the sheet; how near that is follows from
+    // the bend of the curtain. Let the last pixels before the edge fade, or they show as a
+    // dotted line.
+    float bend = abs(ahead + behind - 2.0 * meander(x, k, t)) / 4.0 * pow(1.0 + slope * slope, -1.5);
+    float toEdge = incidence * incidence / (2.0 * r * max(bend, 0.006));
+    float coverage = smoothstep(0.0, 2.5, toEdge * groundLength / pixel);
 
     float base = 98.0 + 14.0 * valueNoise(x * 0.012 + k * 9.0 + t * 0.04);
     float above = height - base;
@@ -141,7 +150,7 @@ void main() {
     float red = smoothstep(50.0, 110.0, above) * exp(-max(above - 110.0, 0.0) / 70.0) * 0.18;
     float fringe = exp(-0.5 * (above + 1.5) * (above + 1.5) / 6.0) * 0.6 * activity * activity;
 
-    light += intensity * path * (
+    light += coverage * intensity * path * (
       green * vec3(0.05, 1.0, 0.36) +
       red * vec3(0.95, 0.1, 0.36) +
       fringe * vec3(0.9, 0.2, 0.8)

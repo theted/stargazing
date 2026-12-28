@@ -2,8 +2,9 @@
 precision highp float;
 precision highp int;
 
-// Final composite, one pass per frame: sky glow, the baked Milky Way, the star buffer,
-// aurora, the landscape silhouette, vignette and dithered sRGB output.
+// Final composite, one pass per frame: sky glow, the baked Milky Way, zodiacal light, the
+// star buffer, aurora, the landscape silhouette, water mirroring all of it, vignette and
+// dithered sRGB output.
 
 #include "common.glsl"
 
@@ -20,9 +21,17 @@ uniform float uFade;
 uniform samplerCube uMilkyWay;
 uniform float uMilkyWayGain;
 uniform float uTrailAngle;
+uniform vec3 uPole;
 uniform sampler2D uStars;
 uniform sampler2D uAurora;
 uniform float uAuroraOn;
+uniform vec3 uSunward;
+uniform vec3 uTwilightOverhead;
+uniform vec3 uTwilightHorizon;
+uniform vec2 uTwilightShape;
+uniform vec3 uSun;
+uniform vec3 uEclipticPole;
+uniform float uZodiacal;
 
 uniform vec3 uExtinction;
 uniform float uAtmosphereOn;
@@ -33,14 +42,20 @@ uniform vec3 uDomeColor[3];
 
 uniform float uLandscapeOn;
 uniform float uLandscapeTop;
+uniform float uLandscapeFloor;
 uniform vec4 uRidge[3];
 uniform vec4 uRidgeColor[3];
-uniform vec3 uRidgeSeed;
-uniform vec4 uCone[2];
+uniform sampler2D uRidges;
 uniform vec4 uTrees;
 uniform float uTreeWidth;
 uniform vec3 uTreeColor;
 uniform vec3 uGroundLight;
+uniform vec4 uWater;
+uniform float uWaterWave;
+uniform vec3 uWaterColor;
+uniform vec3 uLamp;
+uniform vec3 uLampLight;
+uniform float uHalo;
 
 uniform float uVignette;
 uniform int uDebug;
@@ -50,6 +65,26 @@ out vec4 outColor;
 
 float wrapAngle(float angle) {
   return angle - TAU * floor((angle + PI) / TAU);
+}
+
+// ── Zodiacal light ──────────────────────────────────────────────────────────
+
+// Sunlight scattered by interplanetary dust: a tapering cone along the ecliptic that leans
+// out of the horizon above the hidden Sun, and the faint gegenschein opposite it. A smooth
+// fit to the tables of Leinert et al. (1998), in S10 units above the polar minimum (which
+// the sky background already holds).
+float zodiacalBrightness(vec3 equatorial) {
+  float sinBeta = dot(equatorial, uEclipticPole);
+  float beta = degrees(asin(clamp(sinBeta, -1.0, 1.0)));
+  vec3 inPlane = equatorial - uEclipticPole * sinBeta;
+  float lambda = degrees(acos(clamp(dot(inPlane / max(length(inPlane), 1e-4), uSun), -1.0, 1.0)));
+
+  float along = 120.0 + 3200.0 * pow(30.0 / max(lambda, 15.0), 2.5);
+  float width = 10.0 + 0.25 * lambda;
+  float band = exp(-pow(abs(beta) / width, 1.2));
+  float opposite = (180.0 - lambda) / 9.0;
+  float gegenschein = 45.0 * exp(-0.5 * (opposite * opposite + beta * beta / 49.0));
+  return along * band + gegenschein;
 }
 
 // ── Atmosphere ──────────────────────────────────────────────────────────────
@@ -109,25 +144,70 @@ vec3 skyBackground(float sinAlt) {
   return mix(zenith, horizon, lift) * uSkyGlow;
 }
 
+// Twilight, already adapted to the eye (see twilight.js): blue overhead, paling downward,
+// and over the hidden Sun a band of ember, straw and faint green along the horizon.
+vec3 twilight(vec3 h) {
+  if (uTwilightOverhead.b <= 0.0) return vec3(0.0);
+  float s = clamp(h.z, 0.0, 1.0);
+  float lift = 1.0 - s;
+  vec3 sky = uTwilightOverhead * (1.0 + vec3(1.5, 1.3, 0.75) * lift * lift * lift * lift);
+
+  // How far round toward the Sun, losing its meaning (and its hold) toward the zenith.
+  vec2 sunside = uSunward.xy / max(length(uSunward.xy), 1e-4);
+  float toward = exp((dot(h.xy, sunside) - 1.0) * uTwilightShape.x);
+  float low = exp(-s / uTwilightShape.y);
+  float high = exp(-s / (uTwilightShape.y * 3.4));
+  // The long path through the air near the Sun has lost its blue.
+  sky *= 1.0 - 0.75 * toward * low;
+  return sky + toward * (uTwilightHorizon * low + uTwilightHorizon.r * vec3(0.15, 0.17, 0.085) * high);
+}
+
+// Ice crystals in frosty air bend moonlight by 22° or a little more: a pale ring around the
+// Moon, sharp and faintly red on the inside, with a darker sky within.
+vec3 moonHalo(vec3 h) {
+  float angle = degrees(acos(clamp(dot(h, uLamp), -1.0, 1.0)));
+  float ring = smoothstep(21.2, 22.3, angle) * exp(-max(angle - 22.3, 0.0) / 2.4);
+  vec3 tint = mix(vec3(1.0, 0.7, 0.5), vec3(0.84, 0.93, 1.0), smoothstep(21.2, 22.5, angle));
+  return tint * ring * uHalo;
+}
+
+// The aurora is drawn at half resolution. Four taps between its pixels round off the steps
+// along the edge of a fold.
+vec3 auroraLight(vec2 screen) {
+  vec2 d = 0.5 / vec2(textureSize(uAurora, 0));
+  return 0.25 * (texture(uAurora, screen + d).rgb + texture(uAurora, screen - d).rgb +
+                 texture(uAurora, screen + vec2(d.x, -d.y)).rgb + texture(uAurora, screen + vec2(-d.x, d.y)).rgb);
+}
+
+// The Sun itself, when it does not set: a small disc in its glare, reddened by the air.
+vec3 sunlight(vec3 h) {
+  if (uSunward.z < -0.02 || uAtmosphereOn < 0.5) return vec3(0.0);
+  float angle = degrees(acos(clamp(dot(h, uSunward), -1.0, 1.0)));
+  float shine = 30.0 * smoothstep(0.34, 0.26, angle) + 1.1 * exp(-angle / 2.2) + 0.55 * exp(-angle / 14.0);
+  vec3 tint = exp(-vec3(0.012, 0.04, 0.095) * airmass(uSunward.z));
+  return tint * shine * smoothstep(-0.02, 0.01, uSunward.z);
+}
+
 // ── Landscape ───────────────────────────────────────────────────────────────
 
+// Skylines are baked by ridges.frag: 16384 samples per layer from azimuth −π, in
+// RIDGE_ROWS rows of RIDGE_WIDTH texels, 16-bit fixed point in .rg.
+const int RIDGE_WIDTH = 2048;
+const int RIDGE_ROWS = 8;
+const int RIDGE_SAMPLES = 16384;
+const float RIDGE_RANGE = 1.0;
+
+float ridgeSample(int layer, int index) {
+  vec2 bytes = floor(texelFetch(uRidges, ivec2(index % RIDGE_WIDTH, layer * RIDGE_ROWS + index / RIDGE_WIDTH), 0).rg * 255.0 + 0.5);
+  return ((bytes.x * 256.0 + bytes.y) / 65535.0 * 2.0 - 1.0) * RIDGE_RANGE;
+}
+
 float ridgeAltitude(int layer, float azimuth) {
-  vec4 ridge = uRidge[layer];
-  float seed = layer == 0 ? uRidgeSeed.x : layer == 1 ? uRidgeSeed.y : uRidgeSeed.z;
-  vec2 circle = vec2(cos(azimuth), sin(azimuth)) * ridge.z + seed * 3.71;
-  float n = fbm2(circle, 8, ridge.w) * 0.5 + 0.5;
-  float height = ridge.x + ridge.y * n * n * 1.4;
-
-  for (int i = 0; i < 2; i++) {
-    vec4 cone = uCone[i];
-    if (int(cone.w + 0.5) != layer || cone.y <= 0.0) continue;
-    float distance = abs(wrapAngle(azimuth - cone.x)) / cone.z;
-    float profile = pow(max(1.0 - distance, 0.0), 1.25);
-    float summit = min(profile, 0.93) + 0.05 * n * profile;
-    height = max(height, ridge.x + cone.y * summit);
-  }
-
-  return height;
+  float position = fract((azimuth + PI) / TAU) * float(RIDGE_SAMPLES);
+  int index = int(position);
+  float a = ridgeSample(layer, index % RIDGE_SAMPLES);
+  float b = ridgeSample(layer, (index + 1) % RIDGE_SAMPLES);
+  return mix(a, b, fract(position));
 }
 
 float treeCoverage(float azimuth, float altitude, float ground, float pixel) {
@@ -155,36 +235,214 @@ float treeCoverage(float azimuth, float altitude, float ground, float pixel) {
   return coverage;
 }
 
-// Returns (colour, coverage) for the nearest landscape layer in front of the sky.
-vec4 landscape(float azimuth, float altitude, float pixel, vec3 mistColor) {
-  vec4 result = vec4(0.0);
-
+// Composites ridge layers `first` to `last - 1` over `color`, farthest first. `ground`
+// holds each layer's skyline altitude at this azimuth.
+vec3 drawLayers(vec3 color, float ground[3], int first, int last, float azimuth, float altitude, float pixel,
+                vec3 mistColor, float fade) {
   for (int layer = 0; layer < 3; layer++) {
-    float ground = ridgeAltitude(layer, azimuth);
-    float coverage = clamp((ground - altitude) / pixel + 0.5, 0.0, 1.0);
+    if (layer < first || layer >= last) continue;
+    float coverage = clamp((ground[layer] - altitude) / pixel + 0.5, 0.0, 1.0);
     float trees = 0.0;
 
-    if (uTrees.x > -0.5 && int(uTrees.x + 0.5) == layer && altitude > ground - 4.0 * pixel) {
-      trees = treeCoverage(azimuth, altitude, ground, pixel);
+    if (uTrees.x > -0.5 && int(uTrees.x + 0.5) == layer && altitude > ground[layer] - 4.0 * pixel) {
+      trees = treeCoverage(azimuth, altitude, ground[layer], pixel);
     }
 
     float cover = max(coverage, trees);
     if (cover <= 0.0) continue;
 
     vec4 tint = uRidgeColor[layer];
-    float depth = clamp((ground - altitude) / max(uRidge[layer].y * 0.9, 0.01), 0.0, 1.0);
-    vec3 color = mix(tint.rgb, tint.rgb + mistColor, tint.a * smoothstep(0.0, 1.0, depth));
+    // Mist lies in the valleys: thick at the foot of a ridge, gone toward its crest.
+    float height = clamp((altitude - uRidge[layer].x) / max(uRidge[layer].y * 0.9, 0.01), 0.0, 1.0);
+    vec3 land = tint.rgb + mistColor * tint.a * (1.0 - smoothstep(0.0, 1.0, height));
 
     // The nearest ground catches a little sky light (snow under an aurora glows).
     if (layer == 2) {
-      color += uGroundLight * smoothstep(0.0, 0.3, ground - altitude);
+      land += uGroundLight * smoothstep(0.0, 0.3, ground[layer] - altitude);
     }
 
-    color = mix(color, uTreeColor, trees);
-    result = vec4(mix(result.rgb, color, cover), max(result.a, cover));
+    land = mix(land, uTreeColor, trees);
+    color = mix(color, land * fade, cover);
   }
 
-  return result;
+  return color;
+}
+
+// ── Sky ─────────────────────────────────────────────────────────────────────
+
+// Diffuse light arriving from direction h, exposed but not yet tone mapped. The aurora
+// lives in a screen-space buffer, so callers add it themselves.
+vec3 skyLight(vec3 h, out vec3 transmission) {
+  float sinAlt = h.z;
+  transmission = uAtmosphereOn > 0.5 ? exp(-uExtinction * airmass(sinAlt)) : vec3(1.0);
+
+  // Celestial light: the baked Milky Way, smeared along star trails in long exposures.
+  vec3 equatorial = uHorizontalToEquatorial * h;
+  vec3 galaxy = vec3(0.0);
+  if (uMilkyWayGain > 0.0) {
+    if (uTrailAngle > 0.0) {
+      for (int i = 0; i < 12; i++) {
+        galaxy += texture(uMilkyWay, rotateAbout(uPole, equatorial, -uTrailAngle * (float(i) + 0.5) / 12.0)).rgb;
+      }
+      galaxy *= 2.0 / 12.0;
+    } else {
+      galaxy = texture(uMilkyWay, equatorial).rgb * 2.0;
+    }
+    galaxy *= uMilkyWayGain;
+  }
+
+  vec3 sky = galaxy * transmission;
+  if (uZodiacal > 0.0 && sinAlt > -0.02) {
+    sky += vec3(1.1, 0.99, 0.83) * zodiacalBrightness(equatorial) * uZodiacal * transmission;
+  }
+  if (uAtmosphereOn > 0.5) {
+    sky += airglow(h, transmission) + lightDomes(atan(h.x, h.y), sinAlt) + skyBackground(sinAlt);
+    if (uHalo > 0.0) sky += moonHalo(h) * transmission;
+  } else {
+    sky += vec3(0.0012, 0.0015, 0.0024);
+  }
+  return sky * uExposure + twilight(h) * uFade;
+}
+
+// ── Water ───────────────────────────────────────────────────────────────────
+
+const int WATER_TAPS = 6;
+
+vec3 horizontalDirection(float altitude, float azimuth) {
+  return vec3(cos(altitude) * sin(azimuth), cos(altitude) * cos(azimuth), sin(altitude));
+}
+
+// Slope of the wind-driven surface at p (in eye heights above the water). Each wave
+// fades out where a pixel's footprint would alias it, and the slope variance it carried
+// is returned in `hidden`, to blur the reflection instead.
+vec2 waveSlope(vec2 p, vec2 range, vec2 footprint, out float hidden) {
+  float ripple = uWater.z;
+  float wavelength = uWaterWave;
+  // Gusts ruffle patches of the surface and leave others mirror-calm.
+  float gust = fbm2(p / (wavelength * 60.0) + vec2(uTime * 0.01, uTime * 0.004), 3, 0.5);
+  ripple *= mix(0.15, 1.0, smoothstep(-0.4, 0.5, gust));
+
+  vec2 slope = vec2(0.0);
+  hidden = 0.0;
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    float angle = uWater.w + 0.8 * sin(fi * 2.4 + 0.7);
+    vec2 direction = vec2(sin(angle), cos(angle));
+    float k = TAU / (wavelength * pow(0.62, fi));
+    // Deep-water waves for a two-metre eye height: ω = √(g k).
+    float omega = sqrt(9.81 * k * 0.5);
+    float along = dot(direction, range);
+    float blur = k * length(vec2(along * footprint.x, sqrt(max(1.0 - along * along, 0.0)) * footprint.y));
+    float resolved = exp(-0.5 * blur * blur);
+    float amplitude = ripple * pow(0.78, fi);
+    slope += direction * amplitude * cos(dot(p, direction) * k - omega * uTime + fi * 1.9) * resolved;
+    hidden += 0.5 * amplitude * amplitude * (1.0 - resolved * resolved);
+  }
+  return slope;
+}
+
+float screenEdgeFade(vec2 uv) {
+  vec2 edge = smoothstep(vec2(0.0), vec2(0.02), uv) * smoothstep(vec2(1.0), vec2(0.98), uv);
+  return edge.x * edge.y;
+}
+
+// The glade: the road of light the Moon (or a low Sun) lays across the water. Countless
+// wavelets too small for the mirror image each tilt a glint toward the eye, so its
+// brightness follows from how likely the slope is that would do it (Cox & Munk 1954).
+vec3 glade(vec3 h, vec2 surface, vec2 range, vec2 footprint, vec2 slope, float hidden, int waterLayer) {
+  const float WAVELET = 0.11; // in eye heights
+  const float STEEPNESS = 0.05;
+
+  // The mountains may stand in the way, and tower higher over water closer to their foot.
+  float azimuth = atan(uLamp.x, uLamp.y);
+  float skyline = 0.0;
+  for (int layer = 0; layer < waterLayer; layer++) skyline = max(skyline, ridgeAltitude(layer, azimuth));
+  skyline /= max(1.0 + uWater.y / max(-h.z, 1e-4), 0.02);
+  float clear = smoothstep(-0.006, 0.01, asin(uLamp.z) - skyline);
+  // Close under the far shore the water lies in the lee and hardly glitters.
+  clear *= smoothstep(0.0, 0.035, uWater.y - h.z);
+  if (clear <= 0.0) return vec3(0.0);
+
+  vec3 tilt = normalize(uLamp - h);
+  vec2 needed = -tilt.xy / tilt.z;
+
+  // Near by, single wavelets glint; farther off they blend into an even sheen.
+  float resolved = exp(-0.5 * pow(TAU / WAVELET * 0.35 * max(footprint.x, footprint.y), 2.0));
+  if (resolved > 0.01) {
+    vec2 p = surface / WAVELET;
+    float t = uTime * 1.6;
+    slope += STEEPNESS * 1.7 * resolved * vec2(noise2(p + vec2(t, 0.3 * t)), noise2(p * 1.13 + vec2(19.0 - 0.4 * t, t)));
+  }
+  float variance = 0.5 * hidden + STEEPNESS * STEEPNESS * (1.0 - 0.85 * resolved * resolved);
+  vec2 miss = needed - slope;
+  float chance = exp(-dot(miss, miss) / (2.0 * variance)) / (TAU * variance);
+
+  float facing = clamp(dot(-h, tilt), 0.0, 1.0);
+  float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
+  return uLampLight * clear * fresnel * chance / (4.0 * max(-h.z, 0.01) * pow(tilt.z, 4.0));
+}
+
+// A calm lake or fjord mirrors the sky. The view ray meets the surface and reflects off
+// the local wave slope; the reflected ray picks up the diffuse sky, the aurora, the star
+// buffer and the far shore.
+vec3 waterSurface(vec3 h, float azimuth, float pixel, float ground[3], vec3 mistColor, int waterLayer) {
+  float depression = max(-h.z, 1e-4);
+  vec2 range = h.xy / max(length(h.xy), 1e-4);
+  vec2 surface = h.xy / depression;
+  // One pixel's footprint on the water, stretched along the line of sight.
+  vec2 footprint = vec2(pixel / (depression * depression), pixel / depression);
+
+  float hidden;
+  vec2 slope = waveSlope(surface, range, footprint, hidden);
+  vec3 normal = normalize(vec3(-slope, 1.0));
+  vec3 reflected = reflect(h, normal);
+  reflected = normalize(vec3(reflected.xy, max(reflected.z, 0.002)));
+  float facing = clamp(dot(-h, normal), 0.0, 1.0);
+  float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
+
+  vec3 transmission;
+  vec3 light = skyLight(reflected, transmission);
+
+  // The unresolved slopes smear the mirror image up and down. Taps along that smear read
+  // the star buffer from a mip level as wide as the gap between them, so it stays
+  // continuous. Over a few degrees the projection is close to linear, so the taps are
+  // spaced evenly on screen between the projected ends of the smear.
+  float spread = 2.0 * sqrt(hidden);
+  float reflectedAltitude = asin(reflected.z);
+  float reflectedAzimuth = atan(reflected.x, reflected.y);
+  mat3 horizontalToView = transpose(uViewToHorizontal);
+  float low = max(reflectedAltitude - spread, 0.001);
+  float high = reflectedAltitude + spread;
+  bool visibleLow;
+  bool visibleHigh;
+  vec2 from = projectView(horizontalToView * horizontalDirection(low, reflectedAzimuth), uCenter, uScale, uAlpha, visibleLow);
+  vec2 to = projectView(horizontalToView * horizontalDirection(high, reflectedAzimuth), uCenter, uScale, uAlpha, visibleHigh);
+
+  if (visibleLow && visibleHigh) {
+    vec2 centre = (from + to) * 0.5 / uResolution;
+    float inside = screenEdgeFade(centre);
+    if (uAuroraOn > 0.5) light += texture(uAurora, centre).rgb * sqrt(transmission) * uExposure * inside;
+
+    float gap = distance(from, to) / float(WATER_TAPS);
+    float lod = log2(max(gap, 1.0));
+    vec3 starLight = vec3(0.0);
+    for (int i = 0; i < WATER_TAPS; i++) {
+      vec2 uv = mix(from, to, (float(i) + 0.5) / float(WATER_TAPS)) / uResolution;
+      // Back from the tone-mapped star buffer to light, so the mirror dims it correctly.
+      starLight -= log(1.0 - min(textureLod(uStars, uv, lod).rgb, vec3(0.996))) * screenEdgeFade(uv);
+    }
+    light += starLight / float(WATER_TAPS);
+  }
+
+  // Seen from above the water, the mirror image of the far shore sits a little lower than
+  // the stars' (by twice the shoreline's depression), and softens with the smear.
+  vec3 image = toneMap(light * fresnel);
+  image = drawLayers(image, ground, 0, waterLayer, azimuth, reflectedAltitude + 2.0 * uWater.y, pixel + spread,
+                     mistColor, uFade * fresnel);
+  if (uLampLight.r > 0.0) {
+    image = 1.0 - (1.0 - image) * exp(-glade(h, surface, range, footprint, slope, hidden, waterLayer));
+  }
+  return image + uWaterColor * (1.0 - fresnel) * uFade;
 }
 
 // ── Main ────────────────────────────────────────────────────────────────────
@@ -221,51 +479,38 @@ void main() {
   float altitude = asin(clamp(sinAlt, -1.0, 1.0));
   float azimuth = atan(h.x, h.y);
   float pixel = pixelAngle(length(offset), uScale, uAlpha);
+  vec2 screen = gl_FragCoord.xy / uResolution;
 
-  vec3 transmission = uAtmosphereOn > 0.5 ? exp(-uExtinction * airmass(sinAlt)) : vec3(1.0);
-
-  // Celestial light: the baked Milky Way, smeared along star trails in long exposures.
-  vec3 equatorial = uHorizontalToEquatorial * h;
-  vec3 galaxy = vec3(0.0);
-  if (uMilkyWayGain > 0.0) {
-    if (uTrailAngle > 0.0) {
-      for (int i = 0; i < 12; i++) {
-        float angle = -uTrailAngle * (float(i) + 0.5) / 12.0;
-        float c = cos(angle);
-        float s = sin(angle);
-        vec3 rotated = vec3(c * equatorial.x - s * equatorial.y, s * equatorial.x + c * equatorial.y, equatorial.z);
-        galaxy += texture(uMilkyWay, rotated).rgb;
-      }
-      galaxy *= 2.0 / 12.0;
-    } else {
-      galaxy = texture(uMilkyWay, equatorial).rgb * 2.0;
+  // Below the lowest skyline (or the water) the ground covers the sky completely.
+  vec3 color = vec3(0.0);
+  if (uLandscapeOn < 0.5 || altitude > uLandscapeFloor - pixel) {
+    vec3 transmission;
+    vec3 sky = skyLight(h, transmission) + sunlight(h) * uFade;
+    if (uAuroraOn > 0.5) {
+      sky += auroraLight(screen) * sqrt(transmission) * uExposure;
     }
-    galaxy *= uMilkyWayGain;
+
+    color = toneMap(sky);
+    vec3 stars = texture(uStars, screen).rgb;
+    color = 1.0 - (1.0 - color) * (1.0 - stars);
   }
 
-  vec3 sky = galaxy * transmission;
-  vec3 domes = vec3(0.0);
-  if (uAtmosphereOn > 0.5) {
-    domes = lightDomes(azimuth, sinAlt);
-    sky += airglow(h, transmission) + domes + skyBackground(sinAlt);
-  } else {
-    sky += vec3(0.0012, 0.0015, 0.0024);
-  }
-
-  if (uAuroraOn > 0.5) {
-    sky += texture(uAurora, gl_FragCoord.xy / uResolution).rgb * sqrt(transmission);
-  }
-
-  vec3 color = toneMap(sky * uExposure);
-  vec3 stars = texture(uStars, gl_FragCoord.xy / uResolution).rgb;
-  color = 1.0 - (1.0 - color) * (1.0 - stars);
-
-  // The ground: layered silhouettes with valley mist lit by the horizon glow.
+  // The ground: layered silhouettes with valley mist lit by the horizon glow, and water
+  // between the far layers and the near ones.
   if (uLandscapeOn > 0.5) {
     if (altitude < uLandscapeTop) {
-      vec3 mist = toneMap((lightDomes(azimuth, 0.02) * 0.5 + skyBackground(0.05) * 0.6) * uExposure);
-      vec4 land = landscape(azimuth, altitude, pixel, mist);
-      color = mix(color, land.rgb * uFade, land.a);
+      vec3 mist = toneMap((lightDomes(azimuth, 0.02) * 0.5 + skyBackground(0.05) * 0.6) * uExposure +
+                          twilight(vec3(sin(azimuth), cos(azimuth), 0.03)) * 0.085 * uFade);
+      float ground[3];
+      for (int layer = 0; layer < 3; layer++) ground[layer] = ridgeAltitude(layer, azimuth);
+      int waterLayer = uWater.x > -0.5 ? int(uWater.x + 0.5) : 3;
+
+      color = drawLayers(color, ground, 0, waterLayer, azimuth, altitude, pixel, mist, uFade);
+      if (waterLayer < 3 && altitude < uWater.y + pixel) {
+        float cover = clamp((uWater.y - altitude) / pixel + 0.5, 0.0, 1.0);
+        color = mix(color, waterSurface(h, azimuth, pixel, ground, mist, waterLayer), cover);
+      }
+      color = drawLayers(color, ground, waterLayer, 3, azimuth, altitude, pixel, mist, uFade);
     }
   } else {
     float ground = smoothstep(pixel, -pixel, altitude);

@@ -9,9 +9,12 @@ import {
   galacticToVector,
   horizontalToAltAz,
   localSiderealTime,
+  precessionMatrix,
   raDecToVector,
+  skyToHorizontalMatrix,
   vectorToGalactic,
 } from "./astro.js";
+import { planetPositions } from "./ephemeris.js";
 import { DEG, mat3Row, mat3TransformVec3 } from "./math.js";
 
 const luminance = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -35,6 +38,41 @@ describe("galactic frame", () => {
     const { l, b } = vectorToGalactic(galacticToVector(1.2, -0.4));
     expect(l).toBeCloseTo(1.2, 6);
     expect(b).toBeCloseTo(-0.4, 6);
+  });
+});
+
+describe("precession", () => {
+  const degrees = ([x, y, z]) => [(Math.atan2(y, x) / DEG + 360) % 360, Math.asin(z) / DEG];
+
+  it("matches Meeus example 21.b (θ Persei in 2028)", () => {
+    const date = new Date("2028-11-13T04:33:36Z");
+    const star = raDecToVector(41.054063 * DEG, 49.22775 * DEG);
+    const [ra, dec] = degrees(mat3TransformVec3(precessionMatrix(date), star));
+    expect(ra).toBeCloseTo(41.547214, 3);
+    expect(dec).toBeCloseTo(49.348483, 3);
+  });
+
+  it("brings Polaris closer to the pole than the catalogue has it", () => {
+    const polaris = raDecToVector(37.9546 * DEG, 89.2641 * DEG);
+    const [, dec] = degrees(mat3TransformVec3(precessionMatrix(new Date("2027-01-01T00:00:00Z")), polaris));
+    expect(dec).toBeCloseTo(89.374, 2);
+  });
+
+  it("changes nothing at the catalogue's epoch", () => {
+    const m = precessionMatrix(new Date("2000-01-01T12:00:00Z"));
+    expect([m[0], m[4], m[8]]).toEqual([1, 1, 1]);
+  });
+
+  // Azimuth and altitude without refraction, from JPL Horizons.
+  it.each([
+    ["jupiter", "2026-12-09T19:42:00Z", { latitude: 68.35, longitude: 18.82 }, 60.5945, 3.028],
+    ["saturn", "2026-10-10T20:30:00Z", { latitude: 67.93, longitude: 13.09 }, 146.7077, 20.5399],
+    ["venus", "2027-03-08T07:50:00Z", { latitude: -24.627, longitude: -70.404 }, 109.4498, 0.5615],
+  ])("puts %s where JPL sees it in the sky at %s", (name, date, place, azimuth, altitude) => {
+    const { direction } = planetPositions(new Date(date)).find((planet) => planet.name === name);
+    const found = horizontalToAltAz(mat3TransformVec3(skyToHorizontalMatrix(new Date(date), place), direction));
+    expect(Math.abs(found.azimuth / DEG - azimuth)).toBeLessThan(0.1);
+    expect(Math.abs(found.altitude / DEG - altitude)).toBeLessThan(0.1);
   });
 });
 
