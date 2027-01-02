@@ -291,9 +291,11 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
     }
   };
 
-  window.addEventListener("keydown", handleKey);
-  window.addEventListener("pointermove", handleActivity, { passive: true });
-  window.addEventListener("pointerdown", handleActivity, { passive: true });
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  window.addEventListener("keydown", handleKey, { signal });
+  window.addEventListener("pointermove", handleActivity, { passive: true, signal });
+  window.addEventListener("pointerdown", handleActivity, { passive: true, signal });
 
   syncCaption();
   const clock = window.setInterval(() => {
@@ -312,9 +314,7 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
     dispose: () => {
       window.clearInterval(clock);
       window.clearTimeout(idleTimer);
-      window.removeEventListener("keydown", handleKey);
-      window.removeEventListener("pointermove", handleActivity);
-      window.removeEventListener("pointerdown", handleActivity);
+      listeners.abort();
       hud.remove();
     },
   };
