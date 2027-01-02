@@ -292,6 +292,10 @@ export const createSky = (canvas, options = {}) => {
     get hexagonSeason() {
       return hexagonInSeason(clock.night.date);
     },
+    // True while the sky is on its way to another place or night.
+    get sweeping() {
+      return sweep.active;
+    },
     // Silent while the sky is on its way to something else.
     get notes() {
       return sweep.active ? [] : skyNotes({ settings, clock, frame });

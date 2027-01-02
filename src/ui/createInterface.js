@@ -9,6 +9,8 @@ import { ownsKey } from "./keys.js";
 import { EXPOSURES, formatTimeScale, sliderToTimeScale, timeScaleToSlider } from "./preferences.js";
 
 const IDLE_SECONDS = 3.5;
+const ARRIVE = [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }];
+const ARRIVE_TIMING = { duration: 400, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" };
 
 const LAYERS = [
   { key: "milkyWay", label: "Milky Way" },
@@ -81,20 +83,45 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
     element("p", { className: "caption-meta" }, [captionRegion, captionCoordinates, captionNight, captionClock]),
   ]);
 
+  const stillness = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  // Words that have changed rise into place.
+  const arrive = (...nodes) => {
+    if (!stillness?.matches) nodes.forEach((node) => node.animate(ARRIVE, ARRIVE_TIMING));
+  };
+
+  // The note steps back while the sky is on its way, keeping its room so that nothing
+  // above it jumps, and returns with what there is to say about the new one.
+  const syncNote = () => {
+    captionNote.toggleAttribute("data-quiet", sky.sweeping);
+    if (sky.sweeping) return;
+    const notes = sky.notes.join(". ");
+    if (captionNote.textContent !== notes) captionNote.textContent = notes;
+    captionNote.hidden = !notes;
+  };
+
   let captionPlace = null;
   const syncCaption = () => {
     if (captionPlace !== sky.place) {
+      if (captionPlace) arrive(captionName, captionRegion, captionCoordinates);
       captionPlace = sky.place;
       captionName.textContent = captionPlace.name;
       captionRegion.textContent = captionPlace.region;
       captionCoordinates.textContent = `${formatLatitude(captionPlace.latitude)}  ${formatLongitude(captionPlace.longitude)}`;
     }
-    captionNight.textContent = formatNight(sky.date, captionPlace.longitude);
+    const date = formatNight(sky.date, captionPlace.longitude);
+    if (captionNight.textContent !== date) {
+      if (captionNight.textContent) arrive(captionNight);
+      captionNight.textContent = date;
+    }
     captionClock.textContent = formatSiderealTime(sky.localSiderealTime);
-    const notes = sky.notes.join(". ");
-    if (captionNote.textContent !== notes) captionNote.textContent = notes;
-    captionNote.hidden = !notes;
+    syncNote();
     hud.style.setProperty("--daylight", sky.daylight.toFixed(2));
+  };
+
+  // A choice shows in the caption at once, not at the next tick of its clock.
+  const changed = () => {
+    syncCaption();
+    onChange();
   };
 
   // ─── Panel ────────────────────────────────────────────────────────────────
@@ -111,7 +138,7 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
     (key) => {
       sky.setPlace(key);
       places.sync(key);
-      onChange();
+      changed();
     }
   );
 
@@ -127,7 +154,7 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
   const setTonight = (tonight) => {
     sky.setTonight(tonight);
     night.sync(tonight);
-    onChange();
+    changed();
   };
 
   const speedValue = element("output", { className: "panel-value" });
@@ -143,7 +170,7 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
     sky.setTimeScale(sliderToTimeScale(Number(speed.value)));
     if (settings.timeScale > 0) lastSpeed = settings.timeScale;
     speedValue.textContent = formatTimeScale(settings.timeScale);
-    onChange();
+    changed();
   });
 
   const exposure = createSegmented(
@@ -153,7 +180,7 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
     (minutes) => {
       sky.setTrails(minutes);
       exposure.sync(minutes);
-      onChange();
+      changed();
     }
   );
 
@@ -162,7 +189,7 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
     button.addEventListener("click", () => {
       sky.setLayer(key, !settings.layers[key]);
       syncLayers();
-      onChange();
+      changed();
     });
     return { key, button };
   });
@@ -286,7 +313,7 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
 
     if (handled) {
       event.preventDefault();
-      onChange();
+      changed();
       wake();
     }
   };

@@ -114,6 +114,12 @@ body[data-intro="pending"] .caption {
   font-size: 1.05rem;
   line-height: 1.3;
   color: var(--ink-soft);
+  transition: opacity 0.35s ease-out;
+}
+
+.caption-note[data-quiet] {
+  opacity: 0;
+  transition-duration: 0.15s;
 }
 
 .caption-note[hidden] {
@@ -187,18 +193,26 @@ body[data-intro="pending"] .caption {
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
   backdrop-filter: blur(18px) saturate(1.2);
   pointer-events: auto;
-  animation: panel-in 0.35s ease both;
+  transform-origin: bottom right;
+  transition:
+    opacity 0.24s ease-out,
+    transform 0.24s ease-out,
+    display 0.24s allow-discrete;
+
+  /* Grows from its button as it opens. */
+  @starting-style {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
 }
 
+/* And sinks back into it, a little quicker, without taking any clicks on the way. */
 .panel[hidden] {
   display: none;
-}
-
-@keyframes panel-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
+  opacity: 0;
+  transform: translateY(8px) scale(0.97);
+  pointer-events: none;
+  transition-duration: 0.16s;
 }
 
 .panel-group + .panel-group {
@@ -388,8 +402,8 @@ body[data-fallback="true"] .fallback {
   .hud,
   .hud::before,
   .caption,
+  .caption-note,
   .panel {
     transition: none;
-    animation: none;
   }
 }
