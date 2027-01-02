@@ -26,6 +26,8 @@ npm run dev
 
 - **Drag** to look around (it coasts when you let go), **scroll** or **pinch** to zoom.
   Zooming in reveals fainter stars, as binoculars would.
+- **Changing place or night** turns the sky there in a little over a second, while the new
+  horizon dissolves over the old one. Choose again on the way and it goes on from what you see.
 - **Double-click** the sky to make a wish: a meteor streaks through that spot.
 - **Tonight** (in the panel, or `N`) shows each place at ten o'clock this evening, with the
   Moon where it really is, at its true phase, and in as much light as there is: in June the
@@ -109,7 +111,8 @@ been summed first, with no float render targets needed.
 
 The sky turns 36× faster than reality by default, one sidereal hour every 100 seconds.
 Twinkle, meteors and the aurora stay in real time. With
-`prefers-reduced-motion`, the sky slows to real time and transient effects are disabled.
+`prefers-reduced-motion`, the sky slows to real time, transient effects are disabled and a
+change of place or night cuts straight there.
 
 ## Project structure
 

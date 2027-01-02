@@ -4,6 +4,7 @@
 //   runtime/clock.js       time: the moment, the night, Moon, planets, Sun
 //   runtime/frame.js       what the renderer draws from: matrices and shared values
 //   runtime/framing.js     canvas size and composition
+//   runtime/sweep.js       turning from one sky to the next
 //   runtime/transients.js  meteors and satellites
 //   runtime/bandStars.js   faint stars scattered along the baked galaxy
 //   runtime/input.js       drag, pinch, wheel, double click
@@ -19,7 +20,8 @@ import { hexagonInSeason } from "./hexagon.js";
 import { createPlaceUniforms } from "./render/placeUniforms.js";
 import { createRenderer } from "./render/renderer.js";
 import { createSkyClock } from "./runtime/clock.js";
-import { createFrame, prepareFrame } from "./runtime/frame.js";
+import { createFrame, prepareFrame, readScene } from "./runtime/frame.js";
+import { SWEEP_SECONDS, createSweep } from "./runtime/sweep.js";
 import { createSize, faceTonight, frameView } from "./runtime/framing.js";
 import { createTransients } from "./runtime/transients.js";
 import { createBandStars } from "./runtime/bandStars.js";
@@ -68,11 +70,17 @@ export const createSky = (canvas, options = {}) => {
     });
   renderer = buildRenderer();
 
-  let placeUniforms = createPlaceUniforms(clock.place);
+  // One set per place, so that the renderer bakes each skyline once.
+  const uniformsByPlace = new Map();
+  const uniformsOf = (place) => uniformsByPlace.get(place) ?? uniformsByPlace.set(place, createPlaceUniforms(place)).get(place);
+  let placeUniforms = uniformsOf(clock.place);
   const camera = createCamera(settings.view ?? { ...clock.place.view, altitude: 25 });
   const size = createSize(canvas, quality.dprCap);
   const frame = createFrame({ settings, clock, quality, qualityName });
   const transients = createTransients({ clock, frame, size });
+  const sweep = createSweep(reducedMotion ? 0 : SWEEP_SECONDS);
+  // What is in the sky on screen: the clock's and the place's, or on the way there.
+  const scene = {};
 
   // Everything that runs in real time, whatever the sky's clock does.
   const motion = {
@@ -80,10 +88,10 @@ export const createSky = (canvas, options = {}) => {
     introElapsed: settings.intro ? 0 : RENDER_TUNING.introSeconds,
     trailAngle: 0,
     auroraTime: 200,
-    // The dawn fades through darkness into the dusk: 1 = fully visible, and `pending` is
-    // what to show once it has closed: { place, keepView, again }.
+    // The dawn fades through darkness into the dusk: 1 = fully visible, and `dawning`
+    // while it closes.
     curtain: 1,
-    pending: null,
+    dawning: false,
   };
   const loop = { lastFrame: 0, handle: 0, running: false, contextLost: false };
   const fps = { value: 0, frames: 0, elapsed: 0 };
@@ -106,12 +114,30 @@ export const createSky = (canvas, options = {}) => {
     // A URL's sidereal time describes the first view only.
     settings.lst = undefined;
     clock.moveTo(key);
-    placeUniforms = createPlaceUniforms(clock.place);
-    transients.clear();
+    placeUniforms = uniformsOf(clock.place);
+    // A choice made during the dawn fade calls it off.
+    motion.dawning = false;
     if (!keepView) {
       setCameraView(camera, placeView());
       framed = true;
     }
+  };
+
+  // The same, but seen on the way: see runtime/sweep.js.
+  const sweepTo = (key, options) => {
+    const from = sweep.capture({
+      scene,
+      precession: clock.precession,
+      camera,
+      clockPlanets: clock.planets,
+      horizon: placeUniforms,
+    });
+    applyPlace(key, options);
+    readScene(scene, clock, placeUniforms);
+    sweep.start(from, { scene, precession: clock.precession, camera, horizon: placeUniforms });
+    // Keeps `scene` at what is on screen, should another choice come before a frame does.
+    sweep.apply(scene, clock.precession);
+    if (!sweep.active) transients.clear();
   };
 
   // ─── Loop ─────────────────────────────────────────────────────────────────
@@ -139,17 +165,28 @@ export const createSky = (canvas, options = {}) => {
   };
 
   const updateCurtain = (dt) => {
-    if (!motion.pending) {
+    if (!motion.dawning) {
       motion.curtain = Math.min(1, motion.curtain + dt / 1.6);
       return;
     }
-    // Dawn closes more slowly than a change of place.
-    motion.curtain = Math.max(0, motion.curtain - dt / (motion.pending.again ? 2.4 : 0.7));
+    motion.curtain = Math.max(0, motion.curtain - dt / 2.4);
     if (motion.curtain === 0) {
-      if (motion.pending.again) clock.repeatNight();
-      else applyPlace(motion.pending.place, motion.pending);
-      motion.pending = null;
+      clock.repeatNight();
+      motion.dawning = false;
     }
+  };
+
+  // Carries the sky one frame further along a sweep, and returns the camera to draw.
+  const updateSweep = (dt) => {
+    const sweeping = sweep.active;
+    sweep.advance(dt);
+    readScene(scene, clock, placeUniforms);
+    sweep.apply(scene, clock.precession);
+    // The planets are a buffer on the GPU: rewritten on the way, and left alone after.
+    if (sweeping) renderer.setPlanets(sweep.active ? sweep.planets(clock.planets) : clock.planets);
+    frame.place = sweep.base(placeUniforms);
+    sweep.overlays(frame.overlays);
+    return sweep.view(camera);
   };
 
   const tick = (now) => {
@@ -159,9 +196,9 @@ export const createSky = (canvas, options = {}) => {
     countFrame(dt);
 
     const timeScale = reducedMotion ? Math.min(settings.timeScale, 1) : settings.timeScale;
-    if (clock.dateHasMoved() && !motion.pending) motion.pending = { place: settings.place, keepView: true };
+    if (clock.dateHasMoved()) sweepTo(settings.place, { keepView: true });
     // A racing clock must not run on into the day while the dawn fades out.
-    clock.advance((motion.pending?.again ? Math.min(timeScale, 60) : timeScale) * dt);
+    clock.advance((motion.dawning ? Math.min(timeScale, 60) : timeScale) * dt);
     updateTrail(dt, timeScale);
     motion.time = (motion.time + dt) % TIME_WRAP_SECONDS;
     updateCurtain(dt);
@@ -171,10 +208,10 @@ export const createSky = (canvas, options = {}) => {
     updateCamera(camera, dt);
 
     if (size.resize()) recompose();
-    prepareFrame(frame, { settings, clock, size, camera, placeUniforms, motion, reducedMotion });
-    if (!motion.pending && clock.isOver(frame.sunAltitude, frame.sunClimbs)) {
-      motion.pending = { place: settings.place, keepView: true, again: true };
-    }
+    const view = updateSweep(dt);
+    prepareFrame(frame, { settings, clock, scene, size, view, motion, reducedMotion });
+    // On the way between two skies the Sun says nothing about the night's end.
+    if (!sweep.active && clock.isOver(frame.sunAltitude, frame.sunClimbs)) motion.dawning = true;
     const eventsRun = !reducedMotion && motion.introElapsed > RENDER_TUNING.introSeconds * 0.5;
     transients.update(eventsRun ? dt : 0, settings.layers);
     renderer.draw(frame);
@@ -219,6 +256,7 @@ export const createSky = (canvas, options = {}) => {
       camera,
       size,
       signal,
+      onGrab: () => sweep.releaseCamera(camera),
       onMove: () => (framed = false),
       onWish: (point) => api.triggerMeteor(point),
     });
@@ -254,23 +292,18 @@ export const createSky = (canvas, options = {}) => {
     get hexagonSeason() {
       return hexagonInSeason(clock.night.date);
     },
+    // Silent while the sky is on its way to something else.
     get notes() {
-      return skyNotes({ settings, clock, frame });
+      return sweep.active ? [] : skyNotes({ settings, clock, frame });
     },
     get placeKey() {
       return settings.place;
     },
-    // Switches site, fading through darkness unless `immediate`.
+    // Switches site: the sky sweeps across unless `immediate` (or motion is reduced).
     setPlace: (key, { immediate = false } = {}) => {
-      if (immediate) {
-        applyPlace(key);
-        motion.pending = null;
-      } else if (key !== settings.place || motion.pending) {
-        // A choice made during the dawn fade gets its own framing. The setting changes at
-        // once, so that what is saved is what was chosen.
-        settings.place = key;
-        motion.pending = { place: key };
-      }
+      if (immediate) applyPlace(key);
+      else if (key !== settings.place) sweepTo(key);
+      if (immediate) transients.clear();
     },
     setTimeScale: (value) => {
       settings.timeScale = Math.max(0, value);
@@ -280,18 +313,20 @@ export const createSky = (canvas, options = {}) => {
     },
     // Switches between each place's composed night and tonight's real one.
     setTonight: (enabled, { immediate = false } = {}) => {
+      if (Boolean(enabled) === settings.tonight && !immediate) return;
       settings.tonight = Boolean(enabled);
       if (immediate) {
         applyPlace(settings.place);
-        motion.pending = null;
+        transients.clear();
       } else {
-        motion.pending = { place: motion.pending?.place ?? settings.place };
+        sweepTo(settings.place);
       }
     },
     setLayer: (name, enabled) => {
       settings.layers[name] = Boolean(enabled);
     },
     resetView: () => {
+      sweep.releaseCamera(camera);
       framed = true;
       glideCamera(camera, placeView());
     },
@@ -317,6 +352,7 @@ export const createSky = (canvas, options = {}) => {
 
   size.resize();
   clock.moveTo(settings.place);
+  readScene(scene, clock, placeUniforms);
   if (!settings.view) setCameraView(camera, placeView());
   start();
   return api;

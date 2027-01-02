@@ -25,7 +25,7 @@ const fakeContext = (calls) =>
     }
   );
 
-const createHarness = (size = { width: 1440, height: 900 }) => {
+const createHarness = (size = { width: 1440, height: 900 }, { reducedMotion = false } = {}) => {
   const calls = [];
   const handlers = {};
   const frames = [];
@@ -39,7 +39,7 @@ const createHarness = (size = { width: 1440, height: 900 }) => {
 
   vi.stubGlobal("window", {
     devicePixelRatio: 1,
-    matchMedia: () => ({ matches: false }),
+    matchMedia: (query) => ({ matches: reducedMotion && query.includes("reduced-motion") }),
     requestAnimationFrame: (callback) => frames.push(callback),
     cancelAnimationFrame: () => frames.splice(0),
   });
@@ -261,6 +261,38 @@ describe("the sky runtime", () => {
     sky.setPlace("lapland");
     // The interface saves the settings as soon as a place is picked.
     expect(sky.settings.place).toBe("lapland");
+    sky.dispose();
+  });
+
+  it("is at the new place at once, and says what is there when the sweep is over", () => {
+    const { canvas, calls, step } = createHarness();
+    const sky = createSky(canvas, { quality: "low", intro: false, timeScale: 0 });
+    step();
+    sky.setPlace("lapland");
+    expect(sky.place.name).toBe("Abisko");
+    expect(sky.date.toISOString().slice(0, 10)).toBe("2026-12-09");
+    step();
+    expect(sky.notes).toEqual([]);
+    // Both horizons are drawn while one dissolves into the other.
+    expect(calls.some(([name]) => name === "blendColor")).toBe(true);
+    for (let index = 0; index < 100; index += 1) step();
+    expect(sky.notes).toContain("Geminid meteor shower");
+    calls.length = 0;
+    step();
+    // A still sky is drawn as it was: no blending over, no planets sent again.
+    expect(count(calls, "blendColor")).toBe(0);
+    expect(count(calls, "bufferData")).toBe(0);
+    sky.dispose();
+  });
+
+  it("cuts straight to the new place when motion is reduced", () => {
+    const { canvas, calls, step } = createHarness(undefined, { reducedMotion: true });
+    const sky = createSky(canvas, { quality: "low", intro: false, timeScale: 0 });
+    step();
+    sky.setPlace("lapland");
+    step();
+    expect(sky.notes).toContain("Geminid meteor shower");
+    expect(count(calls, "blendColor")).toBe(0);
     sky.dispose();
   });
 

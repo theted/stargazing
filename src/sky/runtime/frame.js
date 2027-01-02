@@ -87,7 +87,33 @@ export const createFrame = ({ settings, clock, quality, qualityName }) => ({
   debug: { allsky: 1, stars: 2, dust: 3 }[settings.debug] ?? 0,
   layers: settings.layers,
   place: null,
+  // Horizons dissolving in over `place` during a sweep, as { place, mix }.
+  overlays: [],
 });
+
+/**
+ * The scene as the clock and the place have it; a sweep may then move it (sweep.js).
+ * Reuses `scene`, so that a still sky costs nothing new.
+ * @param {Partial<import("./sweep.js").Scene>} scene
+ * @param {import("./clock.js").SkyClock} clock
+ * @param {object} placeUniforms  From createPlaceUniforms.
+ * @returns {import("./sweep.js").Scene}
+ */
+export const readScene = (scene, clock, placeUniforms) => {
+  const { atmosphere, latitude } = clock.place;
+  scene.lst = clock.lst;
+  scene.latitude = latitude * DEG;
+  scene.sun = clock.sun;
+  scene.moon = clock.moon;
+  scene.extinction = atmosphere.extinction;
+  // Frost hangs in the air in the winter half of the year, while the Sun is on the
+  // other side of the equator.
+  scene.frost = clock.sun[2] * latitude < 0 ? (atmosphere.frost ?? 0) : 0;
+  scene.aurora = atmosphere.aurora;
+  scene.auroraHeading = (atmosphere.auroraHeading ?? 0) * DEG;
+  scene.groundLight = placeUniforms.groundLight;
+  return scene;
+};
 
 // How strongly the Winter Hexagon shows: in season, all six stars up, and only now
 // and then. With reduced motion it simply stays, very faint.
@@ -103,26 +129,25 @@ const hexagonStrength = (frame, { settings, clock, time, trailAngle, reducedMoti
  * @param {object} sky
  * @param {import("../settings.js").Settings} sky.settings
  * @param {import("./clock.js").SkyClock} sky.clock
+ * @param {import("./sweep.js").Scene} sky.scene
  * @param {import("./framing.js").Size} sky.size
- * @param {object} sky.camera
- * @param {object} sky.placeUniforms  From createPlaceUniforms.
+ * @param {{ azimuth: number, altitude: number, fov: number }} sky.view  The camera as drawn.
  * @param {{ time: number, introElapsed: number, curtain: number, trailAngle: number, auroraTime: number }} sky.motion
  * @param {boolean} sky.reducedMotion
  */
-export const prepareFrame = (frame, { settings, clock, size, camera, placeUniforms, motion, reducedMotion }) => {
-  const viewport = createViewport(size.width, size.height, camera.fov, RENDER_TUNING.projectionAlpha);
+export const prepareFrame = (frame, { settings, clock, scene, size, view, motion, reducedMotion }) => {
+  const viewport = createViewport(size.width, size.height, view.fov, RENDER_TUNING.projectionAlpha);
   const tuning = RENDER_TUNING;
-  const { place } = clock;
-  const latitude = place.latitude * DEG;
 
-  equatorialToHorizontalMatrix(clock.lst, latitude, frame.equatorialOfDateToHorizontal);
+  equatorialToHorizontalMatrix(scene.lst, scene.latitude, frame.equatorialOfDateToHorizontal);
   mat3Multiply(frame.equatorialOfDateToHorizontal, clock.precession, frame.equatorialToHorizontal);
-  horizontalToViewMatrix(camera.azimuth, camera.altitude, 0, frame.horizontalToView);
+  horizontalToViewMatrix(view.azimuth, view.altitude, 0, frame.horizontalToView);
   mat3Multiply(frame.horizontalToView, frame.equatorialToHorizontal, frame.equatorialToView);
   mat3Transpose(frame.horizontalToView, frame.viewToHorizontal);
   mat3Transpose(frame.equatorialToHorizontal, frame.horizontalToEquatorial);
   frame.zenith.set(mat3Row(frame.equatorialToHorizontal, 2));
 
+  frame.sun = scene.sun;
   frame.sunHorizontal.set(mat3TransformVec3(frame.equatorialToHorizontal, frame.sun));
   frame.sunAltitude = Math.asin(clamp(frame.sunHorizontal[2], -1, 1)) / DEG;
   frame.sunClimbs = frame.sunHorizontal[0] > 0;
@@ -133,8 +158,8 @@ export const prepareFrame = (frame, { settings, clock, size, camera, placeUnifor
   // Dark adaptation: the sky brightens first, the faintest stars arrive last. In
   // twilight the eye closes down again, for all the light of the night alike.
   const exposure = tuning.exposure * Math.max(intro * intro, 1e-4) * frame.twilight.starlight;
-  const zoomBoost = Math.pow(tuning.referenceFov / camera.fov, tuning.zoomGain * 2);
-  const k = settings.layers.atmosphere ? place.atmosphere.extinction * 0.921 : 0;
+  const zoomBoost = Math.pow(tuning.referenceFov / view.fov, tuning.zoomGain * 2);
+  const k = settings.layers.atmosphere ? scene.extinction * 0.921 : 0;
 
   frame.width = size.width;
   frame.height = size.height;
@@ -155,13 +180,11 @@ export const prepareFrame = (frame, { settings, clock, size, camera, placeUnifor
   // Untrailed faint stars would sit as static dots among the trails, so they fade.
   frame.trailDimming = 2.2 * smoothstep(0, 2 * DEG, motion.trailAngle);
   // Moonlight washes out the faint sky, as it does outside.
-  frame.moon = moonFrame(frame, { moon: clock.moon, viewport, fade: intro, pixelRatio: size.pixelRatio });
+  frame.moon = moonFrame(frame, { moon: scene.moon, viewport, fade: intro, pixelRatio: size.pixelRatio });
   const { moonlight } = frame;
   frame.referenceMagnitude -= 0.8 * moonlight;
   frame.milkyWayGain = tuning.milkyWayGain * (1 - 0.7 * moonlight);
-  // Frost hangs in the air in the winter half of the year, while the Sun is on the
-  // other side of the equator.
-  const frosty = settings.layers.atmosphere && frame.sun[2] * place.latitude < 0 ? (place.atmosphere.frost ?? 0) : 0;
+  const frosty = settings.layers.atmosphere ? scene.frost : 0;
   frame.halo = frame.sunAltitude < -0.6 ? tuning.moonHalo * frosty * moonlight : 0;
   frame.hexagon =
     hexagonStrength(frame, { settings, clock, time: motion.time, trailAngle: motion.trailAngle, reducedMotion }) *
@@ -170,21 +193,20 @@ export const prepareFrame = (frame, { settings, clock, size, camera, placeUnifor
     frame.twilight.starlight;
   // By daylight the aurora is lost, and not worth drawing.
   const auroraShows = settings.layers.aurora && frame.twilight.starlight > 0.004;
-  frame.auroraStrength = auroraShows ? place.atmosphere.aurora * intro : 0;
+  frame.auroraStrength = auroraShows ? scene.aurora * intro : 0;
   frame.auroraTime = motion.auroraTime;
   // Snow and sand pick up the sky's light; an aurora tints the ground green, and
   // twilight turns snow blue.
   for (let channel = 0; channel < 3; channel += 1) {
-    const starlit = placeUniforms.groundLight[channel];
+    const starlit = scene.groundLight[channel];
     frame.groundLight[channel] =
       starlit * frame.twilight.starlight +
       frame.auroraStrength * frame.twilight.starlight * AURORA_ON_GROUND[channel] +
       starlit * TWILIGHT_ON_GROUND * frame.twilight.overhead[channel];
   }
-  frame.auroraHeading = (place.atmosphere.auroraHeading ?? 0) * DEG;
+  frame.auroraHeading = scene.auroraHeading;
   // The zodiacal light only shows once twilight has gone, and never beside the Moon.
   frame.zodiacal = tuning.zodiacalLight * smoothstep(-12, -20, frame.sunAltitude) * (1 - 0.8 * moonlight);
   frame.layers = settings.layers;
-  frame.place = placeUniforms;
   return frame;
 };

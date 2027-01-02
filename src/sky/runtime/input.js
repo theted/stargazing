@@ -8,10 +8,11 @@ import { dragCamera, releaseCamera, zoomCamera } from "../camera.js";
  * @param {object} options.camera
  * @param {import("./framing.js").Size} options.size
  * @param {AbortSignal} options.signal  Removes the listeners.
+ * @param {() => void} options.onGrab  A hand is on the view.
  * @param {() => void} options.onMove  The viewer has taken the view into their own hands.
  * @param {(point: { x: number, y: number }) => void} options.onWish  Double click, in CSS pixels.
  */
-export const attachInput = (canvas, { camera, size, signal, onMove, onWish }) => {
+export const attachInput = (canvas, { camera, size, signal, onGrab, onMove, onWish }) => {
   const pointers = new Map();
   let lastMoveTime = 0;
   let pinchDistance = 0;
@@ -24,6 +25,7 @@ export const attachInput = (canvas, { camera, size, signal, onMove, onWish }) =>
 
   const handlePointerDown = (event) => {
     if (event.button !== undefined && event.button !== 0 && event.pointerType === "mouse") return;
+    onGrab();
     canvas.setPointerCapture?.(event.pointerId);
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     lastMoveTime = performance.now();
@@ -73,6 +75,7 @@ export const attachInput = (canvas, { camera, size, signal, onMove, onWish }) =>
   const handleWheel = (event) => {
     event.preventDefault();
     const pixels = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
+    onGrab();
     onMove();
     zoomCamera(camera, Math.exp(pixels * 0.0012));
   };

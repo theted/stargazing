@@ -27,6 +27,9 @@ Repository guidance for coding agents working on the stargazing sky.
     values), rewritten in place; `moonFrame.js` fills in the Moon.
   - `framing.js`, `input.js`, `transients.js` (meteors, satellites), `bandStars.js` and
     `notes.js` (the caption's words) do what they are named for.
+  - `sweep.js` is what makes a change of place or night a movement: clock, place and camera
+    jump at once and the drawn scene lags by an offset that shrinks. Anything new that
+    differs between places belongs in the scene (`readScene`), or it will pop.
   Uniforms that several programs share are set by `setProjection`/`setCelestial` in
   `render/gl.js`.
 - `src/sky/config.js` is the tuning surface (`SKY_DEFAULTS`, `RENDER_TUNING`, `QUALITY_TIERS`).

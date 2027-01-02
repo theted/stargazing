@@ -85,8 +85,8 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, planets,
   const auroraProgram = createProgram(gl, fullscreenVert, auroraFrag);
   const auroraTarget = createRenderTarget(gl, 1, 1, { filter: gl.LINEAR });
   const ridgeProgram = createProgram(gl, fullscreenVert, ridgesFrag);
-  const ridgeTarget = createRenderTarget(gl, RIDGE_TEXTURE.width, RIDGE_TEXTURE.height, { internalFormat: gl.RGBA8 });
-  let bakedPlace = null;
+  // One baked skyline per place seen so far (see ridges.frag).
+  const ridgeTargets = new Map();
   const baker = createMilkyWayBaker(gl, { size: bakeSize });
   const starTarget = createRenderTarget(gl, 1, 1);
   const emptyVao = gl.createVertexArray();
@@ -119,9 +119,13 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, planets,
   gl.bufferData(gl.ARRAY_BUFFER, MAX_DYNAMIC_STARS * STAR_STRIDE * FLOAT_BYTES, gl.DYNAMIC_DRAW);
   const dynamicVao = createStarVao(gl, cornerBuffer, dynamicBuffer);
 
-  // A place's skylines only change with the place.
-  const bakeRidges = (place) => {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, ridgeTarget.framebuffer);
+  // A place's skylines only change with the place, so each is baked once.
+  const ridgesOf = (place) => {
+    let target = ridgeTargets.get(place);
+    if (target) return target;
+
+    target = createRenderTarget(gl, RIDGE_TEXTURE.width, RIDGE_TEXTURE.height, { internalFormat: gl.RGBA8 });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
     gl.viewport(0, 0, RIDGE_TEXTURE.width, RIDGE_TEXTURE.height);
     const u = ridgeProgram.uniforms;
     gl.useProgram(ridgeProgram.program);
@@ -130,7 +134,8 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, planets,
     gl.uniform4fv(u.uCone, place.cone);
     gl.bindVertexArray(emptyVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    bakedPlace = place;
+    ridgeTargets.set(place, target);
+    return target;
   };
 
   // The aurora is soft enough to render at half resolution.
@@ -262,9 +267,10 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, planets,
     }
   };
 
-  const drawSky = (frame) => {
+  // The composite, with the landscape and air of `place`.
+  const drawSky = (frame, place) => {
     const u = skyProgram.uniforms;
-    const place = frame.place;
+    const ridges = ridgesOf(place);
     gl.useProgram(skyProgram.program);
     setProjection(gl, u, frame);
     gl.uniformMatrix3fv(u.uViewToHorizontal, false, frame.viewToHorizontal);
@@ -318,7 +324,7 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, planets,
     gl.bindTexture(gl.TEXTURE_2D, auroraTarget.texture);
     gl.uniform1i(u.uAurora, 2);
     gl.activeTexture(gl.TEXTURE3);
-    gl.bindTexture(gl.TEXTURE_2D, ridgeTarget.texture);
+    gl.bindTexture(gl.TEXTURE_2D, ridges.texture);
     gl.uniform1i(u.uRidges, 3);
 
     gl.bindVertexArray(emptyVao);
@@ -327,7 +333,8 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, planets,
 
   const draw = (frame) => {
     baker.step(frame.bakeTiles);
-    if (frame.place !== bakedPlace) bakeRidges(frame.place);
+    ridgesOf(frame.place);
+    for (const { place } of frame.overlays) ridgesOf(place);
 
     starTarget.resize(frame.width, frame.height);
     gl.bindFramebuffer(gl.FRAMEBUFFER, starTarget.framebuffer);
@@ -350,7 +357,8 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, planets,
 
     // Water reads the star buffer blurred by its ripples, from mip levels.
     gl.bindTexture(gl.TEXTURE_2D, starTarget.texture);
-    if (frame.place.water[0] >= 0 && frame.layers.landscape) {
+    const water = frame.place.water[0] >= 0 || frame.overlays.some(({ place }) => place.water[0] >= 0);
+    if (water && frame.layers.landscape) {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.generateMipmap(gl.TEXTURE_2D);
@@ -360,7 +368,15 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, planets,
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, frame.width, frame.height);
-    drawSky(frame);
+    drawSky(frame, frame.place);
+    // A new horizon dissolves in: the composite again with its place, blended over.
+    for (const { place, mix } of frame.overlays) {
+      gl.enable(gl.BLEND);
+      gl.blendColor(0, 0, 0, mix);
+      gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
+      drawSky(frame, place);
+      gl.disable(gl.BLEND);
+    }
     gl.bindVertexArray(null);
   };
 
@@ -369,7 +385,7 @@ export const createRenderer = (gl, { bakeSize, brightStars, fieldStars, planets,
     extras.dispose();
     starTarget.dispose();
     auroraTarget.dispose();
-    ridgeTarget.dispose();
+    ridgeTargets.forEach((target) => target.dispose());
     [cornerBuffer, brightBuffer, fieldBuffer, planetBuffer, dustBuffer, trailStripBuffer, meteorStripBuffer, dynamicBuffer].forEach(
       (buffer) => gl.deleteBuffer(buffer)
     );
