@@ -339,7 +339,7 @@ export const createSky = (canvas, options = {}) => {
     },
     // Launches a meteor now, optionally through a point given in CSS pixels;
     // `fireball: true` forces a bright one.
-    triggerMeteor: (wish) => transients.trigger(wish, camera.fov),
+    triggerMeteor: (wish) => transients.trigger(wish, sweep.view(camera).fov),
     getStats: () => ({
       fps: fps.value,
       width: size.width,
