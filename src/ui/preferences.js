@@ -83,3 +83,13 @@ export const readUrlOptions = (search) => {
     view: hasView ? { azimuth: azimuth ?? 0, altitude: altitude ?? 30, fov: fov ?? 100 } : undefined,
   };
 };
+
+// The address after a new place or night was chosen, so that it says what is on screen and
+// can be passed on or reloaded. What framed the old sky goes; everything else stays.
+export const addressFor = (href, { place, tonight }) => {
+  const url = new URL(href);
+  url.searchParams.set("place", place);
+  url.searchParams.set("tonight", tonight ? "1" : "0");
+  ["lst", "az", "alt", "fov"].forEach((name) => url.searchParams.delete(name));
+  return url.href;
+};

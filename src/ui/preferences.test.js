@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { SPEED_MAX, formatTimeScale, readUrlOptions, sliderToTimeScale, timeScaleToSlider } from "./preferences.js";
-import { mergeSettings } from "../sky/createSky.js";
+import { SPEED_MAX, addressFor, formatTimeScale, readUrlOptions, sliderToTimeScale, timeScaleToSlider } from "./preferences.js";
+import { mergeSettings } from "../sky/settings.js";
 import { SKY_DEFAULTS } from "../sky/config.js";
 
 describe("speed slider", () => {
@@ -57,5 +57,17 @@ describe("settings", () => {
     expect(settings.place).toBe(SKY_DEFAULTS.place);
     expect(settings.layers.meteors).toBe(false);
     expect(settings.layers.aurora).toBe(true);
+  });
+});
+
+describe("the address", () => {
+  it("names the chosen place and night, and forgets how the old sky was framed", () => {
+    const href = "https://example.org/sky/?place=atacama&lst=4.5&az=10&alt=30&fov=90&speed=60&date=2027-01-03";
+    expect(addressFor(href, { place: "lapland", tonight: false })).toBe(
+      "https://example.org/sky/?place=lapland&speed=60&date=2027-01-03"
+    );
+    expect(addressFor("https://example.org/sky/?tonight=1", { place: "lofoten", tonight: true })).toBe(
+      "https://example.org/sky/?tonight=1&place=lofoten"
+    );
   });
 });

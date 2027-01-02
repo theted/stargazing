@@ -9,7 +9,7 @@
 import { DEG, cross3, normalize3 } from "./math.js";
 import { galacticToVector, raDecToVector } from "./astro.js";
 
-export const FEATURE_KIND = { glow: 0, dust: 1, ring: 2, galaxy: 3 };
+const FEATURE_KIND = { glow: 0, dust: 1, ring: 2, galaxy: 3 };
 
 const H_ALPHA = [1, 0.22, 0.34];
 const H_ALPHA_SOFT = [1, 0.36, 0.42];

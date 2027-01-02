@@ -1,11 +1,10 @@
 import { defineConfig } from "vite";
-import { readFileSync, existsSync } from "fs";
-import { resolve, dirname } from "path";
-import { fileURLToPath } from "url";
+import { readFileSync, existsSync } from "node:fs";
+import { resolve } from "node:path";
 
 import { stripGlslPlugin } from "./build/strip-glsl.js";
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
+const __dirname = import.meta.dirname;
 
 // Options baked into the bundle (see SKY_DEFAULTS in src/sky/config.js for every key).
 const configPath = resolve(__dirname, "embed-config.json");

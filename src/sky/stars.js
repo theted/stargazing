@@ -222,7 +222,7 @@ const runToCompletion = (generator) => {
 
 // `sampleBand`, when given, draws directions that trace the baked Milky Way, so the
 // band reads as a river of individual stars; `bandShare` of the field comes from it.
-export function* generateFieldStars({
+function* generateFieldStars({
   count = 100000,
   clusterCount = 70,
   colorSaturation = 1.25,
@@ -279,7 +279,7 @@ export const createFieldStarData = (options) => runToCompletion(generateFieldSta
 //   uint8      B−V ((B−V + 0.4) × 90)
 export const DUST_STAR_BYTES = 8;
 
-export function* generateDustStars({ count = 200000, sampleBand, seed = 4242, brightest = 8.4, faintest = 11.6 } = {}) {
+function* generateDustStars({ count = 200000, sampleBand, seed = 4242, brightest = 8.4, faintest = 11.6 } = {}) {
   const random = createRandom(seed);
   const bytes = new Uint8Array(count * DUST_STAR_BYTES);
   const shorts = new Int16Array(bytes.buffer);

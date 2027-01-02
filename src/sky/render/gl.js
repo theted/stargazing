@@ -97,3 +97,38 @@ export const createStaticBuffer = (gl, data) => {
   gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
   return buffer;
 };
+
+// A ribbon's worth of (position along, side) pairs, drawn as a triangle strip.
+export const createStripBuffer = (gl, segments) => {
+  const strip = new Float32Array((segments + 1) * 4);
+  for (let column = 0; column <= segments; column += 1) strip.set([column, -1, column, 1], column * 4);
+  return createStaticBuffer(gl, strip);
+};
+
+// A vertex array with just that strip in attribute 0.
+export const createStripVao = (gl, buffer) => {
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.bindVertexArray(null);
+  return vao;
+};
+
+// The uniforms that several programs share are set here, from the frame, and nowhere else.
+
+// The projection onto the screen (see common.glsl).
+export const setProjection = (gl, u, frame) => {
+  gl.uniform2f(u.uResolution, frame.width, frame.height);
+  gl.uniform2f(u.uCenter, frame.cx, frame.cy);
+  gl.uniform1f(u.uScale, frame.scale);
+  gl.uniform1f(u.uAlpha, frame.alpha);
+};
+
+// The projection, and the turn of the sky: for whatever is fixed among the stars.
+export const setCelestial = (gl, u, frame) => {
+  setProjection(gl, u, frame);
+  gl.uniformMatrix3fv(u.uEquatorialToView, false, frame.equatorialToView);
+  gl.uniform3fv(u.uZenith, frame.zenith);
+};

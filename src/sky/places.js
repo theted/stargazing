@@ -115,6 +115,8 @@ export const PLACES = {
   },
 };
 
+/** @typedef {typeof PLACES.atacama | typeof PLACES.lapland} Place */
+
 export const PLACE_KEYS = Object.keys(PLACES);
 
 export const getPlace = (key) => PLACES[PLACE_KEYS.includes(key) ? key : PLACE_KEYS[0]];
