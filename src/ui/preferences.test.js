@@ -64,10 +64,18 @@ describe("the address", () => {
   it("names the chosen place and night, and forgets how the old sky was framed", () => {
     const href = "https://example.org/sky/?place=atacama&lst=4.5&az=10&alt=30&fov=90&speed=60&date=2027-01-03";
     expect(addressFor(href, { place: "lapland", tonight: false })).toBe(
-      "https://example.org/sky/?place=lapland&speed=60&date=2027-01-03"
+      "https://example.org/sky/?place=lapland&speed=60&date=2027-01-03&tonight=0"
     );
     expect(addressFor("https://example.org/sky/?tonight=1", { place: "lofoten", tonight: true })).toBe(
       "https://example.org/sky/?tonight=1&place=lofoten"
     );
+  });
+
+  // Left out, the night would be whichever one the person opening the link used last.
+  it("says which night it is, either way", () => {
+    for (const tonight of [true, false]) {
+      const { search } = new URL(addressFor("https://example.org/sky/", { place: "lapland", tonight }));
+      expect(readUrlOptions(search).tonight).toBe(tonight);
+    }
   });
 });
