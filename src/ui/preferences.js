@@ -89,8 +89,7 @@ export const readUrlOptions = (search) => {
 export const addressFor = (href, { place, tonight }) => {
   const url = new URL(href);
   url.searchParams.set("place", place);
-  if (tonight) url.searchParams.set("tonight", "1");
-  else url.searchParams.delete("tonight");
+  url.searchParams.set("tonight", tonight ? "1" : "0");
   ["lst", "az", "alt", "fov"].forEach((name) => url.searchParams.delete(name));
   return url.href;
 };
