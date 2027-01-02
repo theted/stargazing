@@ -16,7 +16,7 @@ export const SWEEP_SECONDS = 1.2;
 const MAX_HORIZONS = 3;
 const ANGLES = new Set(["lst", "sunAzimuth", "moonAzimuth", "auroraHeading"]);
 
-export const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 const toVector = (altitude, azimuth) => [
   Math.cos(altitude) * Math.sin(azimuth),
