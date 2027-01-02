@@ -52,7 +52,7 @@ const MAGNITUDES = {
 // Colour indices (B−V) of the planets as seen by eye.
 const COLOR_INDEX = { mercury: 0.93, venus: 0.82, mars: 1.36, jupiter: 0.83, saturn: 1.04 };
 
-export const PLANETS = Object.keys(MAGNITUDES);
+const PLANETS = Object.keys(MAGNITUDES);
 
 const centuriesSinceJ2000 = (date) => (julianDate(date) - 2451545) / 36525;
 
@@ -65,7 +65,7 @@ const solveKepler = (meanAnomaly, eccentricity) => {
 };
 
 // Heliocentric position in the J2000 ecliptic frame, in au.
-export const heliocentricPosition = (body, T) => {
+const heliocentricPosition = (body, T) => {
   const [base, rate] = ELEMENTS[body];
   const [a, e, inclination, meanLongitude, perihelion, node] = base.map((value, index) => value + rate[index] * T);
   const I = inclination * DEG;

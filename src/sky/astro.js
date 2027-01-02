@@ -138,7 +138,7 @@ const planckianChromaticity = (temperature) => {
 // Linear sRGB colour of a blackbody, normalised to unit luminance so that the
 // star's magnitude alone controls its brightness. `saturation` exaggerates the
 // (physically pale) hue the way softened astrophotographs do.
-export const temperatureToLinearRgb = (temperature, saturation = 1) => {
+const temperatureToLinearRgb = (temperature, saturation = 1) => {
   const { x, y } = planckianChromaticity(temperature);
   const X = x / y;
   const Z = (1 - x - y) / y;

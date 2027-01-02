@@ -4,7 +4,7 @@ import moonVert from "./shaders/moon.vert?raw";
 import moonFrag from "./shaders/moon.frag?raw";
 import figureVert from "./shaders/figure.vert?raw";
 import figureFrag from "./shaders/figure.frag?raw";
-import { createProgram, createStaticBuffer } from "./gl.js";
+import { createProgram, createStripBuffer, createStripVao, setCelestial } from "./gl.js";
 import { HEXAGON } from "../hexagon.js";
 
 const SEGMENTS = 48;
@@ -14,27 +14,15 @@ export const createExtras = (gl) => {
   const figureProgram = createProgram(gl, figureVert, figureFrag);
   const emptyVao = gl.createVertexArray();
 
-  const strip = new Float32Array((SEGMENTS + 1) * 4);
-  for (let column = 0; column <= SEGMENTS; column += 1) strip.set([column, -1, column, 1], column * 4);
-  const stripBuffer = createStaticBuffer(gl, strip);
-  const stripVao = gl.createVertexArray();
-  gl.bindVertexArray(stripVao);
-  gl.bindBuffer(gl.ARRAY_BUFFER, stripBuffer);
-  gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  gl.bindVertexArray(null);
+  const stripBuffer = createStripBuffer(gl, SEGMENTS);
+  const stripVao = createStripVao(gl, stripBuffer);
 
   // Expects the star pass's blending.
   const drawHexagon = (frame) => {
     if (!(frame.hexagon > 0.002)) return;
     const u = figureProgram.uniforms;
     gl.useProgram(figureProgram.program);
-    gl.uniformMatrix3fv(u.uEquatorialToView, false, frame.equatorialToView);
-    gl.uniform3fv(u.uZenith, frame.zenith);
-    gl.uniform2f(u.uResolution, frame.width, frame.height);
-    gl.uniform2f(u.uCenter, frame.cx, frame.cy);
-    gl.uniform1f(u.uScale, frame.scale);
-    gl.uniform1f(u.uAlpha, frame.alpha);
+    setCelestial(gl, u, frame);
     gl.uniform1f(u.uSigma, frame.sigma * 1.1);
     gl.uniform1f(u.uSegments, SEGMENTS);
     gl.uniform1f(u.uOpacity, frame.hexagon);
