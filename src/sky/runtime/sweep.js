@@ -155,7 +155,7 @@ export const createSweep = (seconds) => {
     },
     // The camera as drawn: `camera` is where it is going.
     view: (camera) => {
-      if (!active) return { azimuth: camera.azimuth, altitude: camera.altitude, fov: camera.fov };
+      if (!active || !viewOffset) return { azimuth: camera.azimuth, altitude: camera.altitude, fov: camera.fov };
       const left = remaining();
       return {
         azimuth: camera.azimuth + viewOffset.azimuth * left,
@@ -165,14 +165,14 @@ export const createSweep = (seconds) => {
     },
     // The viewer takes hold: the camera stays where it is seen, and the sky goes on.
     releaseCamera: (camera) => {
-      if (!active) return;
+      if (!active || !viewOffset) return;
       const shown = sweep.view(camera);
       camera.azimuth = shown.azimuth;
       camera.altitude = shown.altitude;
       camera.fov = shown.fov;
       camera.targetFov = shown.fov;
       camera.glide = null;
-      viewOffset = { azimuth: 0, altitude: 0, fov: 0 };
+      viewOffset = null;
     },
     // The planets on their way between two nights, in the star layout.
     planets: (to) => {
