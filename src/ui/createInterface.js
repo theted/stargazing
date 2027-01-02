@@ -118,9 +118,9 @@ export const createInterface = ({ sky, root = document.body, visible = true, onC
     hud.style.setProperty("--daylight", sky.daylight.toFixed(2));
   };
 
-  // A choice shows in the caption at once, not at the next tick of its clock.
+  // Update the caption on the next frame, after the sky has prepared its notes and daylight.
   const changed = () => {
-    syncCaption();
+    window.requestAnimationFrame(syncCaption);
     onChange();
   };
 
