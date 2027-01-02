@@ -254,6 +254,16 @@ describe("the sky runtime", () => {
     sky.dispose();
   });
 
+  it("has the chosen place in its settings at once, before the fade is over", () => {
+    const { canvas, step } = createHarness();
+    const sky = createSky(canvas, { quality: "low", intro: false });
+    step();
+    sky.setPlace("lapland");
+    // The interface saves the settings as soon as a place is picked.
+    expect(sky.settings.place).toBe("lapland");
+    sky.dispose();
+  });
+
   it("turns back to Orion on reset", () => {
     const { canvas, handlers, step } = createHarness();
     const sky = createSky(canvas, { quality: "low", intro: false, tonight: true, date: "2026-12-26", timeScale: 0 });

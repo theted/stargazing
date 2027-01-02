@@ -825,7 +825,9 @@ export const createSky = (canvas, options = {}) => {
         applyPlace(key);
         state.pending = null;
       } else if (key !== settings.place || state.pending) {
-        // A choice made during the dawn fade gets its own framing.
+        // A choice made during the dawn fade gets its own framing. The setting changes at
+        // once, so that what is saved is what was chosen.
+        settings.place = key;
         state.pending = { place: key };
       }
     },
