@@ -38,7 +38,8 @@ npm run dev
   `M` meteor, `N` tonight, `F` full screen, `H` hide everything.
 
 The interface fades away while you are just looking. Choices are remembered per browser.
-URL parameters override them, which is handy for sharing a view:
+URL parameters override them, which is handy for sharing a view (choosing a place or night
+rewrites the address to match):
 
 ```
 ?place=lapland&speed=120&trails=60&az=350&alt=30&fov=90&lst=4.5&intro=0&ui=0
