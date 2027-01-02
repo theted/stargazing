@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SPEED_MAX, formatTimeScale, readUrlOptions, sliderToTimeScale, timeScaleToSlider } from "./preferences.js";
-import { mergeSettings } from "../sky/createSky.js";
+import { mergeSettings } from "../sky/settings.js";
 import { SKY_DEFAULTS } from "../sky/config.js";
 
 describe("speed slider", () => {

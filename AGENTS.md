@@ -19,8 +19,16 @@ Repository guidance for coding agents working on the stargazing sky.
 ## Module Boundaries
 
 - `src/main.js` is bootstrap only.
-- `src/sky/createSky.js` owns the WebGL context, input, time, events and the per-frame
-  state handed to the renderer.
+- `src/sky/createSky.js` owns the WebGL context, the animation loop and the public API, and
+  wires together `src/sky/runtime/`:
+  - `clock.js` is the only owner of time: the moment shown, the night, and what changes only
+    with them (sidereal time, Moon, planets, Sun, precession).
+  - `frame.js` is the only owner of the frame the renderer draws from (matrices and shared
+    values), rewritten in place; `moonFrame.js` fills in the Moon.
+  - `framing.js`, `input.js`, `transients.js` (meteors, satellites), `bandStars.js` and
+    `notes.js` (the caption's words) do what they are named for.
+  Uniforms that several programs share are set by `setProjection`/`setCelestial` in
+  `render/gl.js`.
 - `src/sky/config.js` is the tuning surface (`SKY_DEFAULTS`, `RENDER_TUNING`, `QUALITY_TIERS`).
 - `src/sky/places.js` holds observing sites as data; `src/sky/milkyway.js` the galaxy's
   named features.
@@ -28,7 +36,7 @@ Repository guidance for coding agents working on the stargazing sky.
   date; they stay pure and take the date as an argument.
 - `src/sky/night.js` is the only place that decides which moment is shown (a place's `date`,
   `?date=`, `?lst=`, Tonight) and when a night ends. The runtime keeps one clock,
-  `state.skyTime`; sidereal time, planets, Moon, Sun and showers follow from it. Never give
+  `clock.time` (`runtime/clock.js`); sidereal time, planets, Moon, Sun and showers follow from it. Never give
   a feature a date of its own.
 - `src/sky/twilight.js` holds the look of the sky for each altitude of the Sun, as data.
 - `src/sky/astro.js` (frames, sidereal time, colour) and `src/sky/projection.js` (camera

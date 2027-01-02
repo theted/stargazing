@@ -1,14 +1,14 @@
 import { createSky } from "./sky/createSky.js";
+import { definedEntries } from "./sky/settings.js";
 import { createInterface } from "./ui/createInterface.js";
 import { readPreferences, readUrlOptions, snapshotPreferences, writePreferences } from "./ui/preferences.js";
 
 const canvas = document.querySelector("canvas.sky");
 const { interface: showInterface, ...urlOptions } = readUrlOptions(window.location.search);
 const saved = readPreferences();
-const defined = (object) => Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined));
 
 try {
-  const sky = createSky(canvas, { ...saved, ...defined(urlOptions), layers: { ...saved.layers } });
+  const sky = createSky(canvas, { ...saved, ...definedEntries(urlOptions), layers: { ...saved.layers } });
 
   window.sky = sky;
 

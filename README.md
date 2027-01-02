@@ -117,7 +117,9 @@ Twinkle, meteors and the aurora stay in real time. With
 |---|---|
 | `src/main.js` | Bootstrap: preferences, URL options, sky, interface |
 | `src/ui/` | Caption, settings panel, keyboard, preferences |
-| `src/sky/createSky.js` | Runtime: WebGL context, input, time, events, per-frame state |
+| `src/sky/createSky.js` | The running sky: WebGL context, animation loop, public API |
+| `src/sky/runtime/` | Its parts: clock, frame state, framing, input, meteors, faint stars, caption notes |
+| `src/sky/settings.js` | Defaults merged with what was asked for, and the quality tier |
 | `src/sky/config.js` | Tuning surface: defaults, the look, quality tiers |
 | `src/sky/places.js` | Observing sites |
 | `src/sky/astro.js` | Celestial frames, sidereal time, extinction, star colour |
