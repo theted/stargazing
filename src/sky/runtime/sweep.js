@@ -90,6 +90,11 @@ export const createSweep = (seconds) => {
     get active() {
       return active;
     },
+    // Drops whatever is under way: what is drawn next is where things are.
+    stop: () => {
+      active = false;
+      horizons = [];
+    },
     // What is on screen now; take it before moving the clock or the camera.
     capture: ({ scene, precession, camera, clockPlanets, horizon }) => ({
       scene: measure(scene, precession),

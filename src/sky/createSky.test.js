@@ -285,6 +285,21 @@ describe("the sky runtime", () => {
     sky.dispose();
   });
 
+  it("drops a sweep under way when asked to be somewhere at once", () => {
+    const { canvas, calls, step } = createHarness();
+    const sky = createSky(canvas, { quality: "low", intro: false, timeScale: 0 });
+    step();
+    sky.setPlace("lofoten");
+    step();
+    sky.setPlace("lapland", { immediate: true });
+    calls.length = 0;
+    step();
+    expect(sky.sweeping).toBe(false);
+    expect(sky.notes).toContain("Geminid meteor shower");
+    expect(count(calls, "blendColor")).toBe(0);
+    sky.dispose();
+  });
+
   it("cuts straight to the new place when motion is reduced", () => {
     const { canvas, calls, step } = createHarness(undefined, { reducedMotion: true });
     const sky = createSky(canvas, { quality: "low", intro: false, timeScale: 0 });

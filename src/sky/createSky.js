@@ -123,6 +123,14 @@ export const createSky = (canvas, options = {}) => {
     }
   };
 
+  // At once, ending any sweep under way.
+  const cutTo = (key) => {
+    sweep.stop();
+    applyPlace(key);
+    renderer.setPlanets(clock.planets);
+    transients.clear();
+  };
+
   // The same, but seen on the way: see runtime/sweep.js.
   const sweepTo = (key, options) => {
     const from = sweep.capture({
@@ -305,9 +313,8 @@ export const createSky = (canvas, options = {}) => {
     },
     // Switches site: the sky sweeps across unless `immediate` (or motion is reduced).
     setPlace: (key, { immediate = false } = {}) => {
-      if (immediate) applyPlace(key);
+      if (immediate) cutTo(key);
       else if (key !== settings.place) sweepTo(key);
-      if (immediate) transients.clear();
     },
     setTimeScale: (value) => {
       settings.timeScale = Math.max(0, value);
@@ -319,12 +326,8 @@ export const createSky = (canvas, options = {}) => {
     setTonight: (enabled, { immediate = false } = {}) => {
       if (Boolean(enabled) === settings.tonight && !immediate) return;
       settings.tonight = Boolean(enabled);
-      if (immediate) {
-        applyPlace(settings.place);
-        transients.clear();
-      } else {
-        sweepTo(settings.place);
-      }
+      if (immediate) cutTo(settings.place);
+      else sweepTo(settings.place);
     },
     setLayer: (name, enabled) => {
       settings.layers[name] = Boolean(enabled);
